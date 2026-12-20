@@ -6,7 +6,22 @@ local tracked={}
 local measure=false
 for i=1,5 do table.insert(order,"boss"..i) end
 for i=1,40 do table.insert(order,"nameplate"..i) end
+local extra={}
+local function add(u,key) order[#order+1]=u; extra[u]=key end
+add("pettarget","petTargets")
+for i=1,4 do add("party"..i.."target","partyTargets") end
+for i=1,40 do add("raid"..i.."target","raidTargets") end
+add("mouseover","mouseTarget")
+add("targettarget","indirectTargets"); add("focustarget","indirectTargets")
 for _,u in ipairs(order) do tracked[u]=true end
+local function enabled(u)
+ local key=extra[u]
+ if not key then return true end
+ if not (DoTTrackerDB.sources or {})[key] then return false end
+ if key=="raidTargets" then return IsInRaid() end
+ if key=="partyTargets" then return IsInGroup() and not IsInRaid() end
+ return true
+end
 local function public(v) return not issecretvalue(v) end
 local function note(s)
  if not DoTTrackerDB.debug then return end
@@ -39,6 +54,17 @@ local function same(a,b)
  if not C_Secrets.CanCompareUnitTokens(a,b) or C_Secrets.ShouldUnitComparisonBeSecret(a,b) then return false end
  local v=UnitIsUnit(a,b)
  return public(v) and v==true
+end
+local function distinct(a,b)
+ if C_Secrets.CanCompareUnitTokens(a,b) and not C_Secrets.ShouldUnitComparisonBeSecret(a,b) then
+  local v=UnitIsUnit(a,b)
+  if public(v) then return not v end
+ end
+ if not C_Secrets.ShouldUnitIdentityBeSecret(a) and not C_Secrets.ShouldUnitIdentityBeSecret(b) then
+  local x,y=UnitGUID(a),UnitGUID(b)
+  if public(x) and public(y) and x and y then return x~=y end
+ end
+ return false
 end
 local root=CreateFrame("Frame",nil,UIParent)
 root:SetSize(300,20)
@@ -217,6 +243,7 @@ local function build(u,old)
  host:SetHeight(header+y); host:Hide()
  return {host=host,name=name,containers=containers,height=header+y,pool=pool,rows=rows}
 end
+local dirty={}
 local function refresh()
  if not DoTTrackerDB then return end
  local started=measure and debugprofilestop()
@@ -225,8 +252,8 @@ local function refresh()
  local per,h,_,_,_,secondary,width=D.Layout()
  for _,u in ipairs(order) do
   local s=slots[u]
-  local show=exists(u) and engaged(u) and #seen<DoTTrackerDB.maxUnits
-  if show then for _,a in ipairs(seen) do if same(a,u) then show=false; break end end end
+  local show=enabled(u) and #seen<DoTTrackerDB.maxUnits and exists(u) and engaged(u)
+  if show then for _,a in ipairs(seen) do if (extra[u] and not distinct(a,u)) or (not extra[u] and same(a,u)) then show=false; break end end end
   if show and not s and not InCombatLockdown() then
    local ok,result=pcall(build,u)
    if ok then s=result; slots[u]=s else note("build "..u.." failed"); print("DTT build error:",result); return end
@@ -240,12 +267,13 @@ local function refresh()
      if measure then perf.anchors=perf.anchors+1 end
     end
     s.name:SetText(UnitName(u)); if not s.visible then s.host:Show() end
-    if not s.visible then for _,c in ipairs(s.containers) do if c.UpdateAllAuras then c:UpdateAllAuras() end end end
+    if not s.visible or dirty[u] then for _,c in ipairs(s.containers) do if c.UpdateAllAuras then c:UpdateAllAuras() end end end
     s.visible=true
 
    elseif s.visible then s.host:Hide(); s.visible=false end
   end
  end
+ wipe(dirty)
  if started then local elapsed=debugprofilestop()-started; perf.ms=perf.ms+elapsed; perf.peak=math.max(perf.peak,elapsed) end
 end
 local queued=false
@@ -255,8 +283,10 @@ local function applySettings()
  pending=false
  liveEffects=D.GetRows(); liveRows=#liveEffects; liveAppearance={D.Appearance()}
  for _,u in ipairs(order) do
-  local ok,result=pcall(build,u,slots[u])
-  if ok then slots[u]=result else print("DTT settings error:",result); pending=true; break end
+  if slots[u] or enabled(u) then
+   local ok,result=pcall(build,u,slots[u])
+   if ok then slots[u]=result else print("DTT settings error:",result); pending=true; break end
+  end
  end
  D.ApplyLayout(); refresh()
 end
@@ -273,7 +303,7 @@ end
 event:SetScript("OnEvent",function(self,e,arg)
  if measure then perf.events=perf.events+1 end
  if e=="UNIT_AURA" or e=="UNIT_THREAT_LIST_UPDATE" or e=="UNIT_FACTION" or e=="UNIT_FLAGS" then
-  if not public(arg) or not tracked[arg] then if measure then perf.ignored=perf.ignored+1 end; return end
+  if not public(arg) or not tracked[arg] or not enabled(arg) then if measure then perf.ignored=perf.ignored+1 end; return end
   if e=="UNIT_AURA" and slots[arg] and slots[arg].visible then if measure then perf.ignored=perf.ignored+1 end; return end
  end
  if e=="ADDON_LOADED" then
@@ -287,13 +317,30 @@ event:SetScript("OnEvent",function(self,e,arg)
   D.ApplyLayout(); D.ApplyPosition()
   self:UnregisterEvent(e)
   if select(2,UnitClass("player"))~="WARLOCK" then return end
-  for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","INSTANCE_ENCOUNTER_ENGAGE_UNIT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UNIT_AURA","UNIT_THREAT_LIST_UPDATE","UNIT_FACTION","UNIT_FLAGS","SPELLS_CHANGED"}) do self:RegisterEvent(ev) end
+  for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","INSTANCE_ENCOUNTER_ENGAGE_UNIT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UNIT_AURA","UNIT_THREAT_LIST_UPDATE","UNIT_FACTION","UNIT_FLAGS","SPELLS_CHANGED","UNIT_TARGET","UPDATE_MOUSEOVER_UNIT","GROUP_ROSTER_UPDATE","UNIT_PET"}) do self:RegisterEvent(ev) end
   -- Preallocate outside combat; never create restricted containers in combat.
   for _,u in ipairs(order) do
-   local ok,s=pcall(build,u)
-   if not ok then print("DTT initialization failed:",s); break end
-   slots[u]=s
+   if enabled(u) then
+    local ok,s=pcall(build,u)
+    if not ok then print("DTT initialization failed:",s); break end
+    slots[u]=s
+   end
   end
+ end
+ if e=="UNIT_TARGET" then
+  if not public(arg) or type(arg)~="string" then return end
+  local u=arg.."target"
+  if not extra[u] or not enabled(u) then return end
+  dirty[u]=true
+ elseif e=="UPDATE_MOUSEOVER_UNIT" then
+  if not enabled("mouseover") then return end
+  dirty.mouseover=true
+ elseif e=="PLAYER_TARGET_CHANGED" then dirty.target=true; dirty.targettarget=true
+ elseif e=="PLAYER_FOCUS_CHANGED" then dirty.focus=true; dirty.focustarget=true
+ elseif e=="UNIT_PET" then dirty.pettarget=true
+ elseif e=="GROUP_ROSTER_UPDATE" then
+  for u in pairs(extra) do dirty[u]=true end
+  D.RequestSettings()
  end
  if e=="SPELLS_CHANGED" then D.RequestSettings() end
  if e=="PLAYER_REGEN_ENABLED" and pending then D.RequestSettings() end
@@ -304,7 +351,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.2.14-alpha")
+ print("DoTTracker 0.2.15-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug performance" then
@@ -329,4 +376,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.2.14-alpha loaded; /dottracker")
+print("DoTTracker 0.2.15-alpha loaded; /dottracker")
