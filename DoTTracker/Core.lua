@@ -37,6 +37,12 @@ end
 local root=CreateFrame("Frame",nil,UIParent)
 root:SetSize(300,20)
 root:SetPoint("CENTER",UIParent,"CENTER",350,0)
+D.root=root
+function D.ApplyPosition()
+ if InCombatLockdown() then return end
+ local p=DoTTrackerDB.position or {point="CENTER",relPoint="CENTER",x=350,y=0}
+ root:ClearAllPoints(); root:SetPoint(p.point,UIParent,p.relPoint,p.x,p.y)
+end
 local function font(fs)
  local e=EllesmereUI
  local path=STANDARD_TEXT_FONT
@@ -123,6 +129,7 @@ event:SetScript("OnEvent",function(self,e,arg)
   if arg~="DoTTracker" then return end
   DoTTrackerDB=DoTTrackerDB or {}; local db=DoTTrackerDB
   db.spells=db.spells or {}; db.maxUnits=db.maxUnits or 8
+  D.ApplyPosition()
   for _,s in ipairs(D.spells) do if db.spells[s[1]]==nil then db.spells[s[1]]=s[5] end end
   self:UnregisterEvent(e)
   if select(2,UnitClass("player"))~="WARLOCK" then return end
@@ -140,7 +147,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.1.5-alpha")
+ print("DoTTracker 0.2.0-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug auras" then
@@ -152,8 +159,10 @@ SlashCmdList["DOTTRACKER"]=function(msg)
    local id=a.spellId; print("DTT aura",i,public(id) and tostring(id) or "SECRET")
   end
  elseif msg=="debug units" then for _,u in ipairs(order) do local v=UnitExists(u); print(u,public(v) and tostring(v) or "SECRET") end
- else print("DTT alpha: /dtt debug on | debug off | debug units | debug auras") end
+ elseif msg=="preview" and D.TogglePreview then D.TogglePreview()
+ elseif msg=="" and D.OpenSettings then D.OpenSettings()
+ else print("DTT: /dtt preview | debug on | debug off | debug units | debug auras") end
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.1.5-alpha loaded; /dottracker")
+print("DoTTracker 0.2.0-alpha loaded; /dottracker")
