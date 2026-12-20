@@ -12,7 +12,9 @@ local function note(s)
 end
 local function exists(u)
  local v=UnitExists(u)
- return public(v) and v==true
+ if not public(v) or v~=true then return false end
+ local attack=UnitCanAttack("player",u)
+ return public(attack) and attack==true
 end
 local function same(a,b)
  if not C_Secrets.CanCompareUnitTokens(a,b) or C_Secrets.ShouldUnitComparisonBeSecret(a,b) then return false end
@@ -38,6 +40,7 @@ local function build(u)
  font(name); name:SetPoint("TOPLEFT")
  local c=CreateFrame("AuraContainer",nil,host,"CustomAuraContainerTemplate, DisableUntrustedLayoutScriptsTemplate")
  c:SetPoint("TOPLEFT",host,"TOPLEFT",0,-20)
+ c:SetFrameLevel(host:GetFrameLevel()+5)
  c:SetAuraProcessingPolicy(CustomAuraContainerAuraProcessingPolicy.None)
  c:SetUnit(u)
  local y=0
@@ -45,7 +48,7 @@ local function build(u)
   if DoTTrackerDB.spells[s[1]] then
    local offset=y
    local row=CreateFrame("Frame",nil,host)
-   row:SetSize(300,20); row:SetPoint("TOPLEFT",host,"TOPLEFT",0,-20-offset)
+   row:SetFrameLevel(host:GetFrameLevel()+1); row:SetSize(300,20); row:SetPoint("TOPLEFT",host,"TOPLEFT",0,-20-offset)
    local bg=row:CreateTexture(nil,"BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(.12,.12,.12,1)
    local icon=row:CreateTexture(nil,"ARTWORK"); icon:SetSize(20,20); icon:SetPoint("LEFT"); icon:SetTexture(s[3]); icon:SetDesaturated(true)
    local label=row:CreateFontString(nil,"OVERLAY"); font(label); label:SetPoint("LEFT",24,0); label:SetText(C_Spell.GetSpellName(s[2][1]) or s[1])
@@ -81,7 +84,9 @@ local function refresh()
    if show then
     seen[#seen+1]=u
     s.host:ClearAllPoints(); s.host:SetPoint("TOPLEFT",root,"TOPLEFT",0,-y)
-    s.name:SetText(UnitName(u)); s.host:Show(); y=y+s.height+5
+    s.name:SetText(UnitName(u)); s.host:Show();
+    if s.container.UpdateAllAuras then s.container:UpdateAllAuras() end
+    y=y+s.height+5
    else s.host:Hide() end
   end
  end
@@ -99,7 +104,7 @@ event:SetScript("OnEvent",function(self,e,arg)
   for _,s in ipairs(D.spells) do if db.spells[s[1]]==nil then db.spells[s[1]]=s[5] end end
   self:UnregisterEvent(e)
   if select(2,UnitClass("player"))~="WARLOCK" then return end
-  for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","INSTANCE_ENCOUNTER_ENGAGE_UNIT","PLAYER_REGEN_ENABLED"}) do self:RegisterEvent(ev) end
+  for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","INSTANCE_ENCOUNTER_ENGAGE_UNIT","PLAYER_REGEN_ENABLED","UNIT_FACTION","UNIT_FLAGS"}) do self:RegisterEvent(ev) end
   -- Preallocate outside combat; never create restricted containers in combat.
   for _,u in ipairs(order) do
    local ok,s=pcall(build,u)
@@ -114,6 +119,14 @@ SLASH_DOTTRACKER1="/dtt"
 SlashCmdList.DOTTRACKER=function(msg)
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
+ elseif msg=="debug auras" then
+  for i=1,40 do
+   local ok,a=pcall(C_UnitAuras.GetAuraDataByIndex,"target",i,"HARMFUL|PLAYER")
+   if not ok then print("DTT aura access error"); break end
+   if not public(a) then print("DTT aura secret"); break end
+   if not a then break end
+   local id=a.spellId; print("DTT aura",i,public(id) and tostring(id) or "SECRET")
+  end
  elseif msg=="debug units" then for _,u in ipairs(order) do local v=UnitExists(u); print(u,public(v) and tostring(v) or "SECRET") end
- else print("DTT alpha: /dtt debug on | debug off | debug units") end
+ else print("DTT alpha: /dtt debug on | debug off | debug units | debug auras") end
 end
