@@ -1,8 +1,12 @@
 local _, D = ...
 local event = CreateFrame("Frame")
 local slots, order, log = {}, {"target","focus"}, {}
+local perf={events=0,ignored=0,refreshes=0,anchors=0,auraQueries=0,ms=0,peak=0}
+local tracked={}
+local measure=false
 for i=1,5 do table.insert(order,"boss"..i) end
 for i=1,40 do table.insert(order,"nameplate"..i) end
+for _,u in ipairs(order) do tracked[u]=true end
 local function public(v) return not issecretvalue(v) end
 local function note(s)
  if not DoTTrackerDB.debug then return end
@@ -26,6 +30,8 @@ local function engaged(u)
    if public(fighting) and fighting then return true end
   end
  end
+ if C_Secrets.ShouldAurasBeSecret() then return false end
+ if measure then perf.auraQueries=perf.auraQueries+1 end
  local ok,a=pcall(C_UnitAuras.GetAuraDataByIndex,u,1,"HARMFUL|PLAYER")
  return ok and public(a) and a~=nil
 end
@@ -213,6 +219,8 @@ local function build(u,old)
 end
 local function refresh()
  if not DoTTrackerDB then return end
+ local started=measure and debugprofilestop()
+ if measure then perf.refreshes=perf.refreshes+1 end
  local seen={}
  local per,h,_,_,_,secondary,width=D.Layout()
  for _,u in ipairs(order) do
@@ -226,14 +234,19 @@ local function refresh()
   if s then
    if show then
     seen[#seen+1]=u
-    D.Place(s.host,#seen,root,h,secondary,width)
-    s.name:SetText(UnitName(u)); s.host:Show();
+    if s.index~=#seen or s.layoutH~=h or s.layoutScale~=secondary or s.layoutWidth~=width then
+     D.Place(s.host,#seen,root,h,secondary,width)
+     s.index=#seen; s.layoutH=h; s.layoutScale=secondary; s.layoutWidth=width
+     if measure then perf.anchors=perf.anchors+1 end
+    end
+    s.name:SetText(UnitName(u)); if not s.visible then s.host:Show() end
     if not s.visible then for _,c in ipairs(s.containers) do if c.UpdateAllAuras then c:UpdateAllAuras() end end end
     s.visible=true
 
-   else s.host:Hide(); s.visible=false end
+   elseif s.visible then s.host:Hide(); s.visible=false end
   end
  end
+ if started then local elapsed=debugprofilestop()-started; perf.ms=perf.ms+elapsed; perf.peak=math.max(perf.peak,elapsed) end
 end
 local queued=false
 local pending,scheduled=false,false
@@ -259,6 +272,11 @@ local function queue()
  queued=true; C_Timer.After(0,function() queued=false; refresh() end)
 end
 event:SetScript("OnEvent",function(self,e,arg)
+ if measure then perf.events=perf.events+1 end
+ if e=="UNIT_AURA" or e=="UNIT_THREAT_LIST_UPDATE" or e=="UNIT_FACTION" or e=="UNIT_FLAGS" then
+  if not public(arg) or not tracked[arg] then if measure then perf.ignored=perf.ignored+1 end; return end
+  if e=="UNIT_AURA" and slots[arg] and slots[arg].visible then if measure then perf.ignored=perf.ignored+1 end; return end
+ end
  if e=="ADDON_LOADED" then
   if arg~="DoTTracker" then return end
   DoTTrackerDB=DoTTrackerDB or {}; local db=DoTTrackerDB
@@ -287,9 +305,16 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.2.12-alpha")
+ print("DoTTracker 0.2.13-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
+ elseif msg=="debug performance" then
+  local n,active=0,0; for _,slot in pairs(slots) do for _ in pairs(slot.pool) do n=n+1 end; if slot.visible then active=active+1 end end
+  print(string.format("DTT perf: events=%d ignored=%d refreshes=%d anchors=%d auraQueries=%d total=%.2fms peak=%.2fms containers=%d visible=%d",perf.events,perf.ignored,perf.refreshes,perf.anchors,perf.auraQueries,perf.ms,perf.peak,n,active))
+  measure=true
+ elseif msg=="debug performance reset" then
+  for k in pairs(perf) do perf[k]=0 end; measure=true; print("DTT performance counters reset")
+ elseif msg=="debug performance off" then measure=false; print("DTT performance counters paused")
  elseif msg=="debug auras" then
   for i=1,40 do
    local ok,a=pcall(C_UnitAuras.GetAuraDataByIndex,"target",i,"HARMFUL|PLAYER")
@@ -301,8 +326,8 @@ SlashCmdList["DOTTRACKER"]=function(msg)
  elseif msg=="debug units" then for _,u in ipairs(order) do local v=UnitExists(u); print(u,public(v) and tostring(v) or "SECRET") end
  elseif msg=="preview" and D.TogglePreview then D.TogglePreview()
  elseif msg=="" and D.OpenSettings then D.OpenSettings()
- else print("DTT: /dtt preview | debug on | debug off | debug units | debug auras") end
+ else print("DTT: /dtt preview | debug on | debug off | debug units | debug auras | debug performance") end
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.2.12-alpha loaded; /dottracker")
+print("DoTTracker 0.2.13-alpha loaded; /dottracker")
