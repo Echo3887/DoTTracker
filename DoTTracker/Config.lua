@@ -2,12 +2,13 @@ local _, D = ...
 local de=GetLocale()=="deDE"
 local function L(a,b) return de and a or b end
 local preview=CreateFrame("Frame",nil,D.root,"DisableUntrustedLayoutScriptsTemplate")
-preview:SetPoint("TOPLEFT"); preview:SetSize(300,108); preview:Hide()
+preview:SetPoint("BOTTOMLEFT"); preview:SetSize(300,108); preview:Hide()
 local hosts={}
 local function updatePreview()
  if InCombatLockdown() then return end
  for _,f in ipairs(hosts) do f:Hide() end
- local _,h,w,height,_,secondary=D.Layout(true)
+ local _,h,w,height,_,secondary,width,bh,spacing,gap,header=D.Layout(true)
+ local _,_,_,_,fs,texture=D.Appearance()
  D.ApplyLayout(true)
  local effects=D.GetRows()
  for target=1,DoTTrackerDB.maxUnits do
@@ -19,8 +20,9 @@ local function updatePreview()
    host.heading:SetPoint("TOPLEFT")
    hosts[target]=host
   end
-  host:SetHeight(h-5)
-  D.Place(host,target,preview,h,secondary)
+  host:SetSize(width,h-gap)
+  D.Font(host.heading,fs)
+  D.Place(host,target,preview,h,secondary,width)
   host.heading:SetText(L("Beispielgegner ","Example enemy ")..target)
   for _,f in ipairs(host.rows) do f:Hide() end
   for n,effect in ipairs(effects) do
@@ -36,6 +38,7 @@ local function updatePreview()
     f.timer=f:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); f.timer:SetPoint("RIGHT",-4,0)
     host.rows[n]=f
    end
+   f:SetSize(width-bh,bh); f:ClearAllPoints(); f:SetPoint("TOPLEFT",host,"TOPLEFT",bh,-header-(n-1)*(bh+spacing)); f.icon:SetSize(bh,bh); D.Font(f.label,fs); D.Font(f.timer,fs); f:SetStatusBarTexture(D.Texture(texture))
    local remaining=2+((target*3+n*2)%17)
    f:SetValue(remaining); f.timer:SetText(string.format("%.1f",remaining))
    f:SetStatusBarColor(unpack(effect[4])); f.icon:SetTexture(s[3]); f.label:SetText(C_Spell.GetSpellName(s[2][1]) or s[1]); f:Show()
@@ -63,6 +66,24 @@ local function register()
     if preview:IsShown() then updatePreview() end
     if e.NotifyElementResized then e.NotifyElementResized("DoTTracker_Main") end
    end},{type="toggle",text=L("Vorschau anzeigen","Show preview"),getValue=function() return preview:IsShown() end,setValue=function(v) D.TogglePreview(v) end}); y=y-h
+  _,h=W:SectionHeader(parent,L("DARSTELLUNG – /reload erforderlich","APPEARANCE – /reload required"),y); y=y-h
+  local function changed()
+   if preview:IsShown() then updatePreview() end
+   if e.NotifyElementResized then e.NotifyElementResized("DoTTracker_Main") end
+  end
+  local function slider(key,label,min,max,default)
+   return {type="slider",text=label,min=min,max=max,step=1,getValue=function() return (DoTTrackerDB.appearance or {})[key] or default end,setValue=function(v) DoTTrackerDB.appearance=DoTTrackerDB.appearance or {}; DoTTrackerDB.appearance[key]=v; changed() end}
+  end
+  _,h=W:DualRow(parent,y,slider("width",L("Balkenbreite","Bar width"),150,500,300),slider("height",L("Balkenhöhe","Bar height"),12,40,20)); y=y-h
+  _,h=W:DualRow(parent,y,slider("spacing",L("Balkenabstand","Bar spacing"),0,10,2),slider("groupGap",L("Gegnerabstand","Enemy spacing"),0,25,5)); y=y-h
+  local values,order={Default=L("Standard","Default")},{"Default"}
+  local lsm=LibStub and LibStub("LibSharedMedia-3.0",true)
+  if lsm then for _,name in ipairs(lsm:List("statusbar")) do if not values[name] then values[name]=name; order[#order+1]=name end end end
+  _,h=W:DualRow(parent,y,slider("fontSize",L("Schriftgröße","Font size"),8,20,11),{type="dropdown",text=L("Balkentextur","Bar texture"),values=values,order=order,getValue=function() return (DoTTrackerDB.appearance or {}).texture or "Default" end,setValue=function(v) DoTTrackerDB.appearance=DoTTrackerDB.appearance or {}; DoTTrackerDB.appearance.texture=v; changed() end}); y=y-h
+  local labels={corruption=L("Verderbnis","Corruption"),bane=L("Omen","Banes"),siphon=L("Lebensentzug","Siphon Life"),immolate=L("Feuerbrand","Immolate"),brand="Demonic Brand",curse=L("Flüche","Curses")}
+  local items={}
+  for _,key in ipairs(D.defaultOrder) do items[#items+1]={key=key,label=labels[key]} end
+  _,h=W:DualRow(parent,y,{type="reorderCheck",text=L("Balkenreihenfolge","Bar order"),items=items,grip=true,getValue=function() return true end,setValue=function() end,openOrder=function() return DoTTrackerDB.rowOrder or D.defaultOrder end,setOrder=function(keys) DoTTrackerDB.rowOrder={unpack(keys)}; changed() end},e.BlankRowCfg()); y=y-h
   _,h=W:SectionHeader(parent,L("ZAUBER – /reload erforderlich","SPELLS – /reload required"),y); y=y-h
   local function spellCfg(s)
    if not s then return e.BlankRowCfg() end
