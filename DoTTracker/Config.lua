@@ -156,8 +156,6 @@ local function register()
   for i=1,#D.spells,2 do
    _,h=W:DualRow(parent,y,spellCfg(D.spells[i]),spellCfg(D.spells[i+1])); y=y-h
   end
-  _,h=W:SectionHeader(parent,L("ZUSATZANZEIGEN","EXTRA DISPLAYS"),y); y=y-h
-  _,h=W:DualRow(parent,y,toggleStyle("nightfall",L("Einbruch der Nacht","Nightfall"),false),toggleStyle("gcd",L("Globale Abklingzeit","Global cooldown"),false)); y=y-h
   return math.abs(y)
  end,onModuleLeave=function() D.TogglePreview(false) end}}})
  if ok and e.MakeUnlockElement and e.RegisterUnlockElements then
