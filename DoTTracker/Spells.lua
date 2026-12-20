@@ -26,6 +26,11 @@ function D.IsLearned(s)
  end
  return false
 end
+D.defaultOrder={"corruption","bane","siphon","immolate","brand","curse"}
+function D.Appearance()
+ local a=DoTTrackerDB.appearance or {}
+ return a.width or 300,a.height or 20,a.spacing or 2,a.groupGap or 5,a.fontSize or 11,a.texture or "Default"
+end
 function D.GetRows()
  local rows,merged={},{}
  for _,s in ipairs(D.spells) do
@@ -42,6 +47,13 @@ function D.GetRows()
     for _,id in ipairs(s[2]) do group[2][#group[2]+1]=id end
    else rows[#rows+1]=s end
   end
+ end
+ local ranks={}
+ for i,key in ipairs(DoTTrackerDB.rowOrder or D.defaultOrder) do ranks[key]=i end
+ table.sort(rows,function(a,b) return (ranks[a[1]] or 99)<(ranks[b[1]] or 99) end)
+ for _,s in ipairs(rows) do
+  local c=DoTTrackerDB.colors and DoTTrackerDB.colors[s[1]]
+  if c then local copy={unpack(s)}; copy.members=s.members; copy[4]=c; for i,v in ipairs(rows) do if v==s then rows[i]=copy; break end end end
  end
  return rows
 end
