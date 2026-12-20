@@ -64,7 +64,7 @@ local function register()
    header(L("ZAUBER – /reload erforderlich","SPELLS – /reload required"))
    for _,s in ipairs(D.spells) do
     local key=s[1]
-    toggle(C_Spell.GetSpellName(s[2][1]) or key,function() return DoTTrackerDB.spells[key] end,function(v) DoTTrackerDB.spells[key]=v; if preview:IsShown() then updatePreview() end end)
+    toggle((C_Spell.GetSpellName(s[2][1]) or key)..(D.IsLearned(s) and "" or L(" (nicht erlernt)"," (not learned)")),function() return DoTTrackerDB.spells[key] end,function(v) DoTTrackerDB.spells[key]=v; if preview:IsShown() then updatePreview() end end)
    end
   elseif page==display then
    header(L("VORSCHAU","PREVIEW"))
