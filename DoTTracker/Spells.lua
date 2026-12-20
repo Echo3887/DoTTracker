@@ -57,3 +57,8 @@ function D.GetRows()
  end
  return rows
 end
+
+function D.MemberColor(member,group)
+ local c=DoTTrackerDB.colors or {}
+ return c[member[1]] or c[group[1]] or member[4]
+end
