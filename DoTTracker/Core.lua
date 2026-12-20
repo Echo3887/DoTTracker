@@ -84,14 +84,41 @@ function D.ApplyPosition()
  local ratio=root:GetEffectiveScale()/UIParent:GetEffectiveScale()
  root:ClearAllPoints(); root:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",p.x/ratio,p.y/ratio)
 end
-function D.Font(fs,size)
+function D.Style(key,default)
+ local v=(DoTTrackerDB.appearance or {})[key]
+ if v==nil then return default end
+ return v
+end
+function D.Font(fs,size,kind)
  local e=EllesmereUI
  local path=STANDARD_TEXT_FONT
- if e and e.GetFontPath then
-  local ok,p=pcall(e.GetFontPath,"unitFrames")
+ local choice=D.Style("font","EUI")
+ local lsm=LibStub and LibStub("LibSharedMedia-3.0",true)
+ if choice=="EUI" and e and e.GetFontPath then
+  local ok,p=pcall(e.GetFontPath)
   if ok and type(p)=="string" then path=p end
+ elseif choice~="EUI" and choice~="Blizzard" and lsm then path=lsm:Fetch("font",choice,true) or path end
+ local flags=D.Style("outline","OUTLINE")
+ if flags=="NONE" then flags="" end
+ if not fs:SetFont(path,size,flags) then fs:SetFont(STANDARD_TEXT_FONT,size,flags) end
+ local shadow=D.Style("shadow",false)
+ fs:SetShadowColor(0,0,0,shadow and 1 or 0); fs:SetShadowOffset(1,-1)
+ fs:SetTextColor(unpack(D.Style(kind or "textColor",{1,1,1,1})))
+end
+function D.Decorate(frame,missing)
+ if not frame.dttBackground then
+  frame.dttBackground=frame:CreateTexture(nil,"BACKGROUND"); frame.dttBackground:SetAllPoints()
+  frame.dttEdges={}
+  for i=1,4 do frame.dttEdges[i]=frame:CreateTexture(nil,"OVERLAY",nil,7) end
  end
- if not fs:SetFont(path,size,"OUTLINE") then fs:SetFont(STANDARD_TEXT_FONT,size,"OUTLINE") end
+ frame.dttBackground:SetColorTexture(unpack(D.Style(missing and "missingColor" or "backgroundColor",missing and {.12,.12,.12,1} or {.12,.12,.12,1})))
+ local t=D.Style("borderSize",1)
+ local edges=frame.dttEdges
+ for _,edge in ipairs(edges) do edge:ClearAllPoints(); edge:SetColorTexture(unpack(D.Style("borderColor",{0,0,0,1}))); edge:SetShown(t>0) end
+ edges[1]:SetPoint("TOPLEFT"); edges[1]:SetPoint("TOPRIGHT"); edges[1]:SetHeight(math.max(1,t))
+ edges[2]:SetPoint("BOTTOMLEFT"); edges[2]:SetPoint("BOTTOMRIGHT"); edges[2]:SetHeight(math.max(1,t))
+ edges[3]:SetPoint("TOPLEFT"); edges[3]:SetPoint("BOTTOMLEFT"); edges[3]:SetWidth(math.max(1,t))
+ edges[4]:SetPoint("TOPRIGHT"); edges[4]:SetPoint("BOTTOMRIGHT"); edges[4]:SetWidth(math.max(1,t))
 end
 function D.Texture(name)
  local lsm=LibStub and LibStub("LibSharedMedia-3.0",true)
@@ -103,7 +130,7 @@ local function build(u)
  local host=CreateFrame("Frame",nil,root,"DisableUntrustedLayoutScriptsTemplate")
  host:SetSize(width,bh)
  local name=host:CreateFontString(nil,"OVERLAY")
- D.Font(name,fs); name:SetPoint("TOPLEFT")
+ D.Font(name,fs,"nameColor"); name:SetPoint("TOPLEFT")
  local containers={}
  local y=0
  for _,s in ipairs(D.GetRows()) do
@@ -113,10 +140,10 @@ local function build(u)
    for _,id in ipairs(s[2]) do spellSet[id]=true end
    local row=CreateFrame("Frame",nil,host,"DisableUntrustedLayoutScriptsTemplate")
    row:SetFrameLevel(host:GetFrameLevel()+1); row:SetSize(width,bh); row:SetPoint("TOPLEFT",host,"TOPLEFT",0,-header-offset)
-   local bg=row:CreateTexture(nil,"BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(.12,.12,.12,1)
-   local icon=row:CreateTexture(nil,"ARTWORK"); icon:SetSize(bh,bh); icon:SetPoint("LEFT"); icon:SetTexture(s[3]); icon:SetDesaturated(true)
-   local label=row:CreateFontString(nil,"OVERLAY"); D.Font(label,fs); label:SetPoint("LEFT",bh+4,0); label:SetText(s.members and (s[1]=="bane" and (GetLocale()=="deDE" and "Omen" or "Bane") or (GetLocale()=="deDE" and "Fluch" or "Curse")) or C_Spell.GetSpellName(s[2][1]) or s[1])
-   local unknown=row:CreateFontString(nil,"OVERLAY"); D.Font(unknown,fs); unknown:SetPoint("RIGHT",-4,0); unknown:SetText("—")
+   D.Decorate(row,true)
+   local icon=row:CreateTexture(nil,"ARTWORK"); icon:SetSize(bh,bh); icon:SetPoint("LEFT"); icon:SetTexture(s[3]); icon:SetDesaturated(D.Style("missingDesaturate",true)); icon:SetAlpha(D.Style("missingIconAlpha",1))
+   local label=row:CreateFontString(nil,"OVERLAY"); D.Font(label,fs,"missingTextColor"); label:SetPoint("LEFT",bh+4,0); label:SetText(s.members and (s[1]=="bane" and (GetLocale()=="deDE" and "Omen" or "Bane") or (GetLocale()=="deDE" and "Fluch" or "Curse")) or C_Spell.GetSpellName(s[2][1]) or s[1])
+   local unknown=row:CreateFontString(nil,"OVERLAY"); D.Font(unknown,fs,"missingTextColor"); unknown:SetPoint("RIGHT",-4,0); unknown:SetText(D.Style("missingMarker",true) and "—" or "")
    local c=CreateFrame("AuraContainer",nil,host,"CustomAuraContainerTemplate, DisableUntrustedLayoutScriptsTemplate")
    c:SetPoint("TOPLEFT",host,"TOPLEFT",0,-header-offset)
    c:SetFrameLevel(host:GetFrameLevel()+5)
@@ -128,7 +155,7 @@ local function build(u)
    c:SetFlowLayoutPadding(0,0,0,0)
    c:SetUnit(u)
    c:AddAuraGroup(s[1],"HARMFUL|PLAYER",{maxFrameCount=1,candidateFilters={includeSpellIDs=spellSet},layout={elementWidth=width,elementHeight=bh,elementSpacing=0,groupSpacing=0,layoutIndex=1},initializeFrame=function(button)
-    button:SetSize(width,bh)
+    button:SetSize(width,bh); D.Decorate(button,false)
     local art=button:CreateTexture(nil,"ARTWORK"); art:SetSize(bh,bh); art:SetPoint("LEFT")
     local bar=CreateFrame("StatusBar",nil,button,"DisableUntrustedLayoutScriptsTemplate"); bar:SetPoint("TOPLEFT",bh,0); bar:SetPoint("BOTTOMRIGHT"); bar:SetStatusBarTexture(D.Texture(texture)); bar:SetStatusBarColor(unpack(s[4]))
     local text=bar:CreateFontString(nil,"OVERLAY"); D.Font(text,fs); text:SetPoint("RIGHT",-4,0)
@@ -201,7 +228,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.2.7-alpha")
+ print("DoTTracker 0.2.8-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug auras" then
@@ -219,4 +246,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.2.7-alpha loaded; /dottracker")
+print("DoTTracker 0.2.8-alpha loaded; /dottracker")
