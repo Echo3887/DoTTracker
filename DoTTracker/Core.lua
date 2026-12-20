@@ -68,7 +68,7 @@ local function build(u)
    row:SetFrameLevel(host:GetFrameLevel()+1); row:SetSize(300,20); row:SetPoint("TOPLEFT",host,"TOPLEFT",0,-20-offset)
    local bg=row:CreateTexture(nil,"BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(.12,.12,.12,1)
    local icon=row:CreateTexture(nil,"ARTWORK"); icon:SetSize(20,20); icon:SetPoint("LEFT"); icon:SetTexture(s[3]); icon:SetDesaturated(true)
-   local label=row:CreateFontString(nil,"OVERLAY"); font(label); label:SetPoint("LEFT",24,0); label:SetText(s.members and (GetLocale()=="deDE" and "Fluch" or "Curse") or C_Spell.GetSpellName(s[2][1]) or s[1])
+   local label=row:CreateFontString(nil,"OVERLAY"); font(label); label:SetPoint("LEFT",24,0); label:SetText(s.members and (s[1]=="bane" and (GetLocale()=="deDE" and "Omen" or "Bane") or (GetLocale()=="deDE" and "Fluch" or "Curse")) or C_Spell.GetSpellName(s[2][1]) or s[1])
    local unknown=row:CreateFontString(nil,"OVERLAY"); font(unknown); unknown:SetPoint("RIGHT",-4,0); unknown:SetText("—")
    local c=CreateFrame("AuraContainer",nil,host,"CustomAuraContainerTemplate, DisableUntrustedLayoutScriptsTemplate")
    c:SetPoint("TOPLEFT",host,"TOPLEFT",0,-20-offset)
@@ -148,7 +148,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.2.1-alpha")
+ print("DoTTracker 0.2.2-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug auras" then
@@ -166,4 +166,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.2.1-alpha loaded; /dottracker")
+print("DoTTracker 0.2.2-alpha loaded; /dottracker")
