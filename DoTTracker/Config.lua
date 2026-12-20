@@ -9,14 +9,17 @@ local function updatePreview()
  for _,f in ipairs(rows) do f:Hide() end
  for _,f in ipairs(headings) do f:Hide() end
  local n,y=0,0
+ local per,h,w,height=D.Layout()
+ local x=0
  local effects=D.GetRows()
  for target=1,DoTTrackerDB.maxUnits do
+  x=math.floor((target-1)/per)*310; y=((target-1)%per)*h
   local heading=headings[target]
   if not heading then
    heading=preview:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
    headings[target]=heading
   end
-  heading:ClearAllPoints(); heading:SetPoint("TOPLEFT",preview,"TOPLEFT",0,-y)
+  heading:ClearAllPoints(); heading:SetPoint("TOPLEFT",preview,"TOPLEFT",x,-y)
   heading:SetText(L("Beispielgegner ","Example enemy ")..target); heading:Show()
   y=y+20
   for _,effect in ipairs(effects) do
@@ -33,7 +36,7 @@ local function updatePreview()
     f.timer=f:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); f.timer:SetPoint("RIGHT",-4,0)
     rows[n]=f
    end
-   f:ClearAllPoints(); f:SetPoint("TOPLEFT",preview,"TOPLEFT",20,-y)
+   f:ClearAllPoints(); f:SetPoint("TOPLEFT",preview,"TOPLEFT",x+20,-y)
    local remaining=2+((target*3+n*2)%17)
    f:SetValue(remaining); f.timer:SetText(string.format("%.1f",remaining))
    f:SetStatusBarColor(unpack(effect[4])); f.icon:SetTexture(s[3]); f.label:SetText(C_Spell.GetSpellName(s[2][1]) or s[1]); f:Show()
@@ -41,7 +44,7 @@ local function updatePreview()
   end
   y=y+5
  end
- preview:SetHeight(math.max(20,y))
+ preview:SetSize(w,height)
 end
 function D.TogglePreview(force)
  if InCombatLockdown() then print("DTT: "..L("Nicht im Kampf verfügbar","Unavailable in combat")); return end
@@ -71,15 +74,16 @@ local function register()
    toggle(L("Vorschau anzeigen","Show preview"),function() return preview:IsShown() end,function(v) D.TogglePreview(v) end)
   else
    header(L("GEGNERANZAHL","ENEMY LIMIT"))
-   for _,count in ipairs({4,8,12,16}) do
-    local n=count
-    toggle(tostring(n),function() return DoTTrackerDB.maxUnits==n end,function(v) if v then DoTTrackerDB.maxUnits=n; if preview:IsShown() then updatePreview() end end end)
-   end
+   _,h=W:DualRow(parent,y,{type="dropdown",text=L("Maximale Gegner","Maximum enemies"),values={[4]="4",[8]="8",[12]="12",[16]="16"},order={4,8,12,16},getValue=function() return DoTTrackerDB.maxUnits end,setValue=function(n)
+    DoTTrackerDB.maxUnits=tonumber(n); D.RefreshLayout()
+    if preview:IsShown() then updatePreview() end
+    if e.NotifyElementResized then e.NotifyElementResized("DoTTracker_Main") end
+   end},e.BlankRowCfg()); y=y-h
   end
   return math.abs(y)
  end,onModuleLeave=function() D.TogglePreview(false) end}}})
  if ok and e.MakeUnlockElement and e.RegisterUnlockElements then
-  e:RegisterUnlockElements({e.MakeUnlockElement({key="DoTTracker_Main",label="DoTTracker",group="DoTTracker",order=1,getFrame=function() return D.root end,getSize=function() return 300,math.max(20,(25+#D.GetRows()*22)*DoTTrackerDB.maxUnits) end,savePos=function(_,point,relPoint,x,y) DoTTrackerDB.position={point=point,relPoint=relPoint,x=x,y=y}; D.ApplyPosition() end,loadPos=function() return DoTTrackerDB.position end,clearPos=function() DoTTrackerDB.position=nil end,applyPos=function() D.ApplyPosition() end,noInitHook=true,noSpecLayout=true,elementOptions={module=e.GetPluginModuleKey("DoTTracker","General"),page=display}})},"DoTTracker")
+  e:RegisterUnlockElements({e.MakeUnlockElement({key="DoTTracker_Main",label="DoTTracker",group="DoTTracker",order=1,getFrame=function() return D.root end,getSize=function() local _,_,w,h,scale=D.Layout(); return w*scale,h*scale end,savePos=function(_,point,relPoint,x,y) DoTTrackerDB.position={point=point,relPoint=relPoint,x=x,y=y}; D.ApplyPosition() end,loadPos=function() return DoTTrackerDB.position end,clearPos=function() DoTTrackerDB.position=nil end,applyPos=function() D.ApplyPosition() end,noInitHook=true,noSpecLayout=true,elementOptions={module=e.GetPluginModuleKey("DoTTracker","General"),page=display}})},"DoTTracker")
   if e.RegisterUnlockModeListener then e:RegisterUnlockModeListener("DoTTracker",function(active) D.TogglePreview(active) end) end
  end
 end
