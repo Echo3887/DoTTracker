@@ -39,7 +39,7 @@ root:SetSize(300,20)
 root:SetPoint("CENTER",UIParent,"CENTER",350,0)
 D.root=root
 root:SetClampedToScreen(true)
-local liveRows,liveAppearance
+local liveRows,liveAppearance,liveEffects
 function D.Layout(preview)
  local width,bh,spacing,gap,fs
  if not preview and liveAppearance then width,bh,spacing,gap,fs=unpack(liveAppearance) else width,bh,spacing,gap,fs=D.Appearance() end
@@ -141,32 +141,41 @@ function D.Texture(name)
  local lsm=LibStub and LibStub("LibSharedMedia-3.0",true)
  return name~="Default" and lsm and lsm:Fetch("statusbar",name,true) or "Interface\\TargetingFrame\\UI-StatusBar"
 end
-local function build(u)
+local function build(u,old)
  local width,bh,spacing,gap,fs,texture=unpack(liveAppearance)
  local header=math.max(bh,fs+5)
- local host=CreateFrame("Frame",nil,root,"DisableUntrustedLayoutScriptsTemplate")
+ local host=old and old.host or CreateFrame("Frame",nil,root,"DisableUntrustedLayoutScriptsTemplate")
  host:SetSize(width,bh)
- local name=host:CreateFontString(nil,"OVERLAY")
+ local name=old and old.name or host:CreateFontString(nil,"OVERLAY")
  D.Font(name,fs,"nameColor"); name:SetPoint("TOPLEFT")
  local containers={}
+ local pool=old and old.pool or {}
+ local rows=old and old.rows or {}
+ for _,entry in pairs(pool) do entry.c:SetEnabled(false); entry.c:Hide() end
+ for _,row in pairs(rows) do row:Hide() end
  local y=0
- for _,s in ipairs(D.GetRows()) do
+ for _,s in ipairs(liveEffects) do
   do
    local offset=y
-   local row=CreateFrame("Frame",nil,host,"DisableUntrustedLayoutScriptsTemplate")
+   local row=rows[s[1]] or CreateFrame("Frame",nil,host,"DisableUntrustedLayoutScriptsTemplate")
+   rows[s[1]]=row; row:ClearAllPoints(); row:Show()
    row:SetFrameLevel(host:GetFrameLevel()+1); row:SetSize(width,bh); row:SetPoint("TOPLEFT",host,"TOPLEFT",0,-header-offset)
    D.Decorate(row,true)
-   local icon=row:CreateTexture(nil,"ARTWORK"); icon:SetSize(bh,bh); icon:SetPoint("LEFT"); icon:SetTexture(s[3]); icon:SetDesaturated(D.Style("missingDesaturate",true)); icon:SetAlpha(D.Style("missingIconAlpha",1))
-   local label=row:CreateFontString(nil,"OVERLAY"); D.Font(label,fs,"missingTextColor"); label:SetPoint("LEFT",bh+4,0); label:SetText(s.members and (s[1]=="bane" and (GetLocale()=="deDE" and "Omen" or "Bane") or (GetLocale()=="deDE" and "Fluch" or "Curse")) or C_Spell.GetSpellName(s[2][1]) or s[1])
-   local unknown=row:CreateFontString(nil,"OVERLAY"); D.Font(unknown,fs,"missingTextColor"); unknown:SetPoint("RIGHT",-4,0); unknown:SetText(D.Style("missingMarker",true) and "—" or "")
+   local icon=row.icon or row:CreateTexture(nil,"ARTWORK"); row.icon=icon; icon:SetSize(bh,bh); icon:SetPoint("LEFT"); icon:SetTexture(s[3]); icon:SetDesaturated(D.Style("missingDesaturate",true)); icon:SetAlpha(D.Style("missingIconAlpha",1))
+   local label=row.label or row:CreateFontString(nil,"OVERLAY"); row.label=label; label:ClearAllPoints(); D.Font(label,fs,"missingTextColor"); label:SetPoint("LEFT",bh+4,0); label:SetText(s.members and (s[1]=="bane" and (GetLocale()=="deDE" and "Omen" or "Bane") or (GetLocale()=="deDE" and "Fluch" or "Curse")) or C_Spell.GetSpellName(s[2][1]) or s[1])
+   local unknown=row.unknown or row:CreateFontString(nil,"OVERLAY"); row.unknown=unknown; D.Font(unknown,fs,"missingTextColor"); unknown:SetPoint("RIGHT",-4,0); unknown:SetText(D.Style("missingMarker",true) and "—" or "")
    for _,member in ipairs(s.members or {s}) do
    local spellSet={}
    for _,id in ipairs(member[2]) do spellSet[id]=true end
    local memberColor=D.MemberColor(member,s)
-   local c=CreateFrame("AuraContainer",nil,host,"CustomAuraContainerTemplate, DisableUntrustedLayoutScriptsTemplate")
+   local entry=pool[member[1]]
+   local c=entry and entry.c or CreateFrame("AuraContainer",nil,host,"CustomAuraContainerTemplate, DisableUntrustedLayoutScriptsTemplate")
+   c:ClearAllPoints()
    c:SetPoint("TOPLEFT",host,"TOPLEFT",0,-header-offset)
    c:SetFrameLevel(host:GetFrameLevel()+5)
    c:SetEnabled(false)
+   if not entry then
+   entry={c=c}; pool[member[1]]=entry
    c:SetAuraProcessingPolicy(CustomAuraContainerAuraProcessingPolicy.None)
    c:SetFlowLayoutAxis(AnchorUtil.FlowLayoutAxis.Vertical)
    c:SetFlowLayoutAnchorPoint("TOPLEFT")
@@ -180,16 +189,27 @@ local function build(u)
     local text=bar:CreateFontString(nil,"OVERLAY"); D.Font(text,fs); text:SetPoint("RIGHT",-4,0)
     local title=bar:CreateFontString(nil,"OVERLAY"); D.Font(title,fs); title:SetPoint("LEFT",4,0); title:SetText(C_Spell.GetSpellName(member[2][1]) or member[1])
     local count=bar:CreateFontString(nil,"OVERLAY"); D.Font(count,fs); count:SetPoint("RIGHT",text,"LEFT",-8,0)
+    entry.button=button; entry.art=art; entry.bar=bar; entry.text=text; entry.title=title; entry.count=count
     if s.members then button:SetSpellName(title) end
     button:SetIcon(art); button:SetDurationBar(bar,{direction=Enum.StatusBarTimerDirection.RemainingTime}); button:SetDurationText(text,D.WarningOptions(s[1])); button:SetApplicationCount(count)
    end})
-   c:SetEnabled(true); containers[#containers+1]=c
+   else
+    c:SetAuraGroupLayout(member[1],{elementWidth=width,elementHeight=bh,elementSpacing=0,groupSpacing=0,layoutIndex=1})
+    local b=entry.button
+    if b then
+     b:SetSize(width,bh); D.Decorate(b,false); entry.art:SetSize(bh,bh)
+     entry.bar:ClearAllPoints(); entry.bar:SetPoint("TOPLEFT",bh,0); entry.bar:SetPoint("BOTTOMRIGHT"); entry.bar:SetStatusBarTexture(D.Texture(texture)); entry.bar:SetStatusBarColor(unpack(memberColor))
+     D.Font(entry.text,fs); D.Font(entry.title,fs); D.Font(entry.count,fs)
+     b:SetDurationText(entry.text,D.WarningOptions(s[1]))
+    end
+   end
+   c:Show(); c:SetEnabled(true); containers[#containers+1]=c
    end
    y=y+bh+spacing
   end
  end
  host:SetHeight(header+y); host:Hide()
- return {host=host,name=name,containers=containers,height=header+y}
+ return {host=host,name=name,containers=containers,height=header+y,pool=pool,rows=rows}
 end
 local function refresh()
  if not DoTTrackerDB then return end
@@ -216,6 +236,23 @@ local function refresh()
  end
 end
 local queued=false
+local pending,scheduled=false,false
+local function applySettings()
+ if InCombatLockdown() then pending=true; return end
+ pending=false
+ liveEffects=D.GetRows(); liveRows=#liveEffects; liveAppearance={D.Appearance()}
+ for _,u in ipairs(order) do
+  local ok,result=pcall(build,u,slots[u])
+  if ok then slots[u]=result else print("DTT settings error:",result); pending=true; break end
+ end
+ D.ApplyLayout(); refresh()
+ if D.RefreshExtras then D.RefreshExtras() end
+end
+function D.RequestSettings()
+ pending=true
+ if scheduled or InCombatLockdown() then return end
+ scheduled=true; C_Timer.After(.2,function() scheduled=false; if pending then applySettings() end end)
+end
 D.RefreshLayout=function() D.ApplyLayout(); refresh() end
 local function queue()
  if queued then return end
@@ -228,12 +265,12 @@ event:SetScript("OnEvent",function(self,e,arg)
   db.spells=db.spells or {}; db.maxUnits=db.maxUnits or 8
   for _,s in ipairs(D.spells) do if db.spells[s[1]]==nil then db.spells[s[1]]=s[5] end end
   if db.maxUnits~=4 and db.maxUnits~=8 and db.maxUnits~=12 and db.maxUnits~=16 then db.maxUnits=8 end
-  liveRows=#D.GetRows()
+  liveEffects=D.GetRows(); liveRows=#liveEffects
   liveAppearance={D.Appearance()}
   D.ApplyLayout(); D.ApplyPosition()
   self:UnregisterEvent(e)
   if select(2,UnitClass("player"))~="WARLOCK" then return end
-  for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","INSTANCE_ENCOUNTER_ENGAGE_UNIT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UNIT_AURA","UNIT_THREAT_LIST_UPDATE","UNIT_FACTION","UNIT_FLAGS"}) do self:RegisterEvent(ev) end
+  for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","INSTANCE_ENCOUNTER_ENGAGE_UNIT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UNIT_AURA","UNIT_THREAT_LIST_UPDATE","UNIT_FACTION","UNIT_FLAGS","SPELLS_CHANGED"}) do self:RegisterEvent(ev) end
   -- Preallocate outside combat; never create restricted containers in combat.
   for _,u in ipairs(order) do
    local ok,s=pcall(build,u)
@@ -241,6 +278,8 @@ event:SetScript("OnEvent",function(self,e,arg)
    slots[u]=s
   end
  end
+ if e=="SPELLS_CHANGED" then D.RequestSettings() end
+ if e=="PLAYER_REGEN_ENABLED" and pending then D.RequestSettings() end
  if e=="PLAYER_REGEN_ENABLED" or e=="PLAYER_ENTERING_WORLD" then D.ApplyLayout() end
  queue()
 end)
@@ -248,7 +287,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.2.11-alpha")
+ print("DoTTracker 0.2.12-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug auras" then
@@ -266,4 +305,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.2.11-alpha loaded; /dottracker")
+print("DoTTracker 0.2.12-alpha loaded; /dottracker")
