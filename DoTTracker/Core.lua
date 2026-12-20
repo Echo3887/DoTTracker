@@ -39,19 +39,28 @@ root:SetSize(300,20)
 root:SetPoint("CENTER",UIParent,"CENTER",350,0)
 D.root=root
 root:SetClampedToScreen(true)
-function D.Layout()
- local h=25+#D.GetRows()*22
+local liveRows
+function D.Layout(preview)
+ local h=25+(preview and #D.GetRows() or liveRows or #D.GetRows())*22
  local count=DoTTrackerDB.maxUnits
- local per=math.max(1,math.min(count,math.floor((UIParent:GetHeight()-80)/h)))
- local cols=math.ceil(count/per)
- local w=cols*310-10
- local height=per*h-5
- local scale=math.min(1,(UIParent:GetWidth()-40)/w,(UIParent:GetHeight()-40)/height)
- return per,h,w,height,scale
+ local right=count-4
+ local secondary=right>0 and 4/right or 1
+ local w=right>0 and 312+300*secondary or 300
+ local height=4*h-5
+ local scale=math.min(1,math.max(1,UIParent:GetWidth()-40)/w,math.max(1,UIParent:GetHeight()-40)/height)
+ return 4,h,w,height,scale,secondary
 end
-function D.ApplyLayout()
+function D.Place(host,index,parent,h,secondary)
+ local scale=index<=4 and 1 or secondary
+ local x=index<=4 and 0 or 312
+ local y=index<=4 and (index-1)*h or (index-5)*h*scale
+ host:SetScale(scale)
+ host:ClearAllPoints()
+ host:SetPoint("TOPLEFT",parent,"TOPLEFT",x/scale,-y/scale)
+end
+function D.ApplyLayout(preview)
  if InCombatLockdown() then return end
- local per,h,w,height,scale=D.Layout()
+ local _,_,w,height,scale=D.Layout(preview)
  root:SetSize(w,height); root:SetScale(scale)
 end
 function D.ApplyPosition()
@@ -116,7 +125,7 @@ end
 local function refresh()
  if not DoTTrackerDB then return end
  local seen={}
- local per,h=D.Layout()
+ local per,h,_,_,_,secondary=D.Layout()
  for _,u in ipairs(order) do
   local s=slots[u]
   local show=exists(u) and engaged(u) and #seen<DoTTrackerDB.maxUnits
@@ -128,7 +137,7 @@ local function refresh()
   if s then
    if show then
     seen[#seen+1]=u
-    s.host:ClearAllPoints(); s.host:SetPoint("TOPLEFT",root,"TOPLEFT",math.floor((#seen-1)/per)*310,-((#seen-1)%per)*h)
+    D.Place(s.host,#seen,root,h,secondary)
     s.name:SetText(UnitName(u)); s.host:Show();
     if not s.visible then for _,c in ipairs(s.containers) do if c.UpdateAllAuras then c:UpdateAllAuras() end end end
     s.visible=true
@@ -150,6 +159,7 @@ event:SetScript("OnEvent",function(self,e,arg)
   db.spells=db.spells or {}; db.maxUnits=db.maxUnits or 8
   for _,s in ipairs(D.spells) do if db.spells[s[1]]==nil then db.spells[s[1]]=s[5] end end
   if db.maxUnits~=4 and db.maxUnits~=8 and db.maxUnits~=12 and db.maxUnits~=16 then db.maxUnits=8 end
+  liveRows=#D.GetRows()
   D.ApplyLayout(); D.ApplyPosition()
   self:UnregisterEvent(e)
   if select(2,UnitClass("player"))~="WARLOCK" then return end
@@ -168,7 +178,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.2.4-alpha")
+ print("DoTTracker 0.2.5-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug auras" then
@@ -186,4 +196,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.2.4-alpha loaded; /dottracker")
+print("DoTTracker 0.2.5-alpha loaded; /dottracker")
