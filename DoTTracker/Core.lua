@@ -47,7 +47,7 @@ local function font(fs)
  if not fs:SetFont(path,11,"OUTLINE") then fs:SetFont(STANDARD_TEXT_FONT,11,"OUTLINE") end
 end
 local function build(u)
- local host=CreateFrame("Frame",nil,root)
+ local host=CreateFrame("Frame",nil,root,"DisableUntrustedLayoutScriptsTemplate")
  host:SetSize(300,20)
  local name=host:CreateFontString(nil,"OVERLAY")
  font(name); name:SetPoint("TOPLEFT")
@@ -56,7 +56,9 @@ local function build(u)
  for _,s in ipairs(D.spells) do
   if DoTTrackerDB.spells[s[1]] then
    local offset=y
-   local row=CreateFrame("Frame",nil,host)
+   local spellSet={}
+   for _,id in ipairs(s[2]) do spellSet[id]=true end
+   local row=CreateFrame("Frame",nil,host,"DisableUntrustedLayoutScriptsTemplate")
    row:SetFrameLevel(host:GetFrameLevel()+1); row:SetSize(300,20); row:SetPoint("TOPLEFT",host,"TOPLEFT",0,-20-offset)
    local bg=row:CreateTexture(nil,"BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(.12,.12,.12,1)
    local icon=row:CreateTexture(nil,"ARTWORK"); icon:SetSize(20,20); icon:SetPoint("LEFT"); icon:SetTexture(s[3]); icon:SetDesaturated(true)
@@ -72,10 +74,10 @@ local function build(u)
    c:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Down)
    c:SetFlowLayoutPadding(0,0,0,0)
    c:SetUnit(u)
-   c:AddAuraGroup(s[1],"HARMFUL|PLAYER",{maxFrameCount=1,candidateFilters={includeSpellIDs=s[2]},layout={elementWidth=300,elementHeight=20,elementSpacing=0,groupSpacing=0,layoutIndex=1},initializeFrame=function(button)
+   c:AddAuraGroup(s[1],"HARMFUL|PLAYER",{maxFrameCount=1,candidateFilters={includeSpellIDs=spellSet},layout={elementWidth=300,elementHeight=20,elementSpacing=0,groupSpacing=0,layoutIndex=1},initializeFrame=function(button)
     button:SetSize(300,20)
     local art=button:CreateTexture(nil,"ARTWORK"); art:SetSize(20,20); art:SetPoint("LEFT")
-    local bar=CreateFrame("StatusBar",nil,button); bar:SetPoint("TOPLEFT",20,0); bar:SetPoint("BOTTOMRIGHT"); bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar"); bar:SetStatusBarColor(unpack(s[4]))
+    local bar=CreateFrame("StatusBar",nil,button,"DisableUntrustedLayoutScriptsTemplate"); bar:SetPoint("TOPLEFT",20,0); bar:SetPoint("BOTTOMRIGHT"); bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar"); bar:SetStatusBarColor(unpack(s[4]))
     local text=bar:CreateFontString(nil,"OVERLAY"); font(text); text:SetPoint("RIGHT",-4,0)
     local title=bar:CreateFontString(nil,"OVERLAY"); font(title); title:SetPoint("LEFT",4,0); title:SetText(C_Spell.GetSpellName(s[2][1]) or s[1])
     local count=bar:CreateFontString(nil,"OVERLAY"); font(count); count:SetPoint("RIGHT",text,"LEFT",-8,0)
@@ -138,7 +140,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.1.4-alpha")
+ print("DoTTracker 0.1.5-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug auras" then
@@ -154,4 +156,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.1.4-alpha loaded; /dottracker")
+print("DoTTracker 0.1.5-alpha loaded; /dottracker")
