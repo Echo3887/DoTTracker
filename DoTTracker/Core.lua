@@ -1,0 +1,119 @@
+local _, D = ...
+local event = CreateFrame("Frame")
+local slots, order, log = {}, {"target","focus"}, {}
+for i=1,5 do table.insert(order,"boss"..i) end
+for i=1,40 do table.insert(order,"nameplate"..i) end
+local function public(v) return not issecretvalue(v) end
+local function note(s)
+ if not DoTTrackerDB.debug then return end
+ log[#log+1]=s
+ if #log>100 then table.remove(log,1) end
+ print("DTT: "..s)
+end
+local function exists(u)
+ local v=UnitExists(u)
+ return public(v) and v==true
+end
+local function same(a,b)
+ if not C_Secrets.CanCompareUnitTokens(a,b) or C_Secrets.ShouldUnitComparisonBeSecret(a,b) then return false end
+ local v=UnitIsUnit(a,b)
+ return public(v) and v==true
+end
+local root=CreateFrame("Frame",nil,UIParent)
+root:SetSize(300,20)
+root:SetPoint("CENTER",UIParent,"CENTER",350,0)
+local function font(fs)
+ local e=EllesmereUI
+ local path=STANDARD_TEXT_FONT
+ if e and e.GetFontPath then
+  local ok,p=pcall(e.GetFontPath,"unitFrames")
+  if ok and type(p)=="string" then path=p end
+ end
+ if not fs:SetFont(path,11,"OUTLINE") then fs:SetFont(STANDARD_TEXT_FONT,11,"OUTLINE") end
+end
+local function build(u)
+ local host=CreateFrame("Frame",nil,root)
+ host:SetSize(300,20)
+ local name=host:CreateFontString(nil,"OVERLAY")
+ font(name); name:SetPoint("TOPLEFT")
+ local c=CreateFrame("AuraContainer",nil,host,"CustomAuraContainerTemplate, DisableUntrustedLayoutScriptsTemplate")
+ c:SetPoint("TOPLEFT",host,"TOPLEFT",0,-20)
+ c:SetAuraProcessingPolicy(CustomAuraContainerAuraProcessingPolicy.None)
+ c:SetUnit(u)
+ local y=0
+ for _,s in ipairs(D.spells) do
+  if DoTTrackerDB.spells[s[1]] then
+   local offset=y
+   local row=CreateFrame("Frame",nil,host)
+   row:SetSize(300,20); row:SetPoint("TOPLEFT",host,"TOPLEFT",0,-20-offset)
+   local bg=row:CreateTexture(nil,"BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(.12,.12,.12,1)
+   local icon=row:CreateTexture(nil,"ARTWORK"); icon:SetSize(20,20); icon:SetPoint("LEFT"); icon:SetTexture(s[3]); icon:SetDesaturated(true)
+   local label=row:CreateFontString(nil,"OVERLAY"); font(label); label:SetPoint("LEFT",24,0); label:SetText(C_Spell.GetSpellName(s[2][1]) or s[1])
+   local unknown=row:CreateFontString(nil,"OVERLAY"); font(unknown); unknown:SetPoint("RIGHT",-4,0); unknown:SetText("—")
+   c:AddAuraSlot(s[1],"HARMFUL|PLAYER",{candidateFilters={includeSpellIDs=s[2]},initializeFrame=function(button)
+    button:SetSize(300,20)
+    button:SetPoint("TOPLEFT",row,"TOPLEFT")
+    local art=button:CreateTexture(nil,"ARTWORK"); art:SetSize(20,20); art:SetPoint("LEFT")
+    local bar=CreateFrame("StatusBar",nil,button); bar:SetPoint("TOPLEFT",20,0); bar:SetPoint("BOTTOMRIGHT"); bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar"); bar:SetStatusBarColor(unpack(s[4]))
+    local text=bar:CreateFontString(nil,"OVERLAY"); font(text); text:SetPoint("RIGHT",-4,0)
+    local title=bar:CreateFontString(nil,"OVERLAY"); font(title); title:SetPoint("LEFT",4,0); title:SetText(C_Spell.GetSpellName(s[2][1]) or s[1])
+    local count=bar:CreateFontString(nil,"OVERLAY"); font(count); count:SetPoint("RIGHT",text,"LEFT",-8,0)
+    button:SetIcon(art); button:SetDurationBar(bar,{direction=Enum.StatusBarTimerDirection.RemainingTime}); button:SetDurationText(text); button:SetApplicationCount(count)
+   end})
+   y=y+22
+  end
+ end
+ host:SetHeight(20+y); host:Hide()
+ return {host=host,name=name,container=c,height=20+y}
+end
+local function refresh()
+ if not DoTTrackerDB then return end
+ local seen, y={},0
+ for _,u in ipairs(order) do
+  local s=slots[u]
+  local show=exists(u) and #seen<DoTTrackerDB.maxUnits
+  if show then for _,a in ipairs(seen) do if same(a,u) then show=false; break end end end
+  if show and not s and not InCombatLockdown() then
+   local ok,result=pcall(build,u)
+   if ok then s=result; slots[u]=s else note("build "..u.." failed"); print("DTT build error:",result); return end
+  end
+  if s then
+   if show then
+    seen[#seen+1]=u
+    s.host:ClearAllPoints(); s.host:SetPoint("TOPLEFT",root,"TOPLEFT",0,-y)
+    s.name:SetText(UnitName(u)); s.host:Show(); y=y+s.height+5
+   else s.host:Hide() end
+  end
+ end
+end
+local queued=false
+local function queue()
+ if queued then return end
+ queued=true; C_Timer.After(0,function() queued=false; refresh() end)
+end
+event:SetScript("OnEvent",function(self,e,arg)
+ if e=="ADDON_LOADED" then
+  if arg~="DoTTracker" then return end
+  DoTTrackerDB=DoTTrackerDB or {}; local db=DoTTrackerDB
+  db.spells=db.spells or {}; db.maxUnits=db.maxUnits or 8
+  for _,s in ipairs(D.spells) do if db.spells[s[1]]==nil then db.spells[s[1]]=s[5] end end
+  self:UnregisterEvent(e)
+  if select(2,UnitClass("player"))~="WARLOCK" then return end
+  for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","INSTANCE_ENCOUNTER_ENGAGE_UNIT","PLAYER_REGEN_ENABLED"}) do self:RegisterEvent(ev) end
+  -- Preallocate outside combat; never create restricted containers in combat.
+  for _,u in ipairs(order) do
+   local ok,s=pcall(build,u)
+   if not ok then print("DTT initialization failed:",s); break end
+   slots[u]=s
+  end
+ end
+ queue()
+end)
+event:RegisterEvent("ADDON_LOADED")
+SLASH_DOTTRACKER1="/dtt"
+SlashCmdList.DOTTRACKER=function(msg)
+ if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
+ elseif msg=="debug off" then DoTTrackerDB.debug=false
+ elseif msg=="debug units" then for _,u in ipairs(order) do local v=UnitExists(u); print(u,public(v) and tostring(v) or "SECRET") end
+ else print("DTT alpha: /dtt debug on | debug off | debug units") end
+end
