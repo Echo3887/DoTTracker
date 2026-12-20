@@ -45,7 +45,7 @@ local function updatePreview()
    f:SetValue(missing and 0 or remaining); f.timer:SetText(missing and (D.Style("missingMarker",true) and "—" or "") or string.format("%.1f",remaining))
    f.icon:SetDesaturated(missing and D.Style("missingDesaturate",true)); f.icon:SetAlpha(missing and D.Style("missingIconAlpha",1) or 1)
    if missing then D.Font(f.label,fs,"missingTextColor"); D.Font(f.timer,fs,"missingTextColor") end
-   f:SetStatusBarColor(unpack(effect[4])); f.icon:SetTexture(s[3]); f.label:SetText(C_Spell.GetSpellName(s[2][1]) or s[1]); f:Show()
+   f:SetStatusBarColor(unpack(D.MemberColor(s,effect))); f.icon:SetTexture(s[3]); f.label:SetText(C_Spell.GetSpellName(s[2][1]) or s[1]); f:Show()
   end
   host:Show()
  end
@@ -99,7 +99,7 @@ local function register()
   end
   local function color(key,label,default,spell)
    return {type="colorpicker",text=label,hasAlpha=true,getValue=function()
-    if spell then return unpack((DoTTrackerDB.colors or {})[key] or default) end
+    if spell then local c=(DoTTrackerDB.colors or {})[key] or default; return c[1],c[2],c[3],c[4] or 1 end
     return unpack(D.Style(key,default))
    end,setValue=function(r,g,b,a)
     if spell then DoTTrackerDB.colors=DoTTrackerDB.colors or {}; DoTTrackerDB.colors[key]={r,g,b,a or 1}; changed()
@@ -113,11 +113,23 @@ local function register()
   _,h=W:DualRow(parent,y,toggleStyle("shadow",L("Schriftschatten","Shadow"),false),color("textColor",L("Zaubertext","Spell text"),{1,1,1,1})); y=y-h
   _,h=W:DualRow(parent,y,color("nameColor",L("Gegnername","Enemy name"),{1,1,1,1}),e.BlankRowCfg()); y=y-h
   _,h=W:SectionHeader(parent,L("FARBEN UND RAHMEN","COLORS AND BORDERS"),y); y=y-h
-  local defaults={corruption={.57,.32,.68,1},bane={.66,.28,.32,1},siphon={.32,.66,.44,1},immolate={.88,.41,.17,1},brand={.75,.32,.27,1},curse={.36,.57,.77,1}}
-  for i=1,#D.defaultOrder,2 do
-   local a,b=D.defaultOrder[i],D.defaultOrder[i+1]
-   _,h=W:DualRow(parent,y,color(a,labels[a],defaults[a],true),color(b,labels[b],defaults[b],true)); y=y-h
+  for i=1,#D.spells,2 do
+   local function spellColor(s)
+    if not s then return e.BlankRowCfg() end
+    local key=s[1]
+    local group=({agony="bane",doom="bane",havoc="bane",elements="curse",recklessness="curse",weakness="curse",tongues="curse",exhaustion="curse"})[key]
+    local fallback=(DoTTrackerDB.colors or {})[group or key] or s[4]
+    return color(key,C_Spell.GetSpellName(s[2][1]) or key,fallback,true)
+   end
+   _,h=W:DualRow(parent,y,spellColor(D.spells[i]),spellColor(D.spells[i+1])); y=y-h
   end
+  _,h=W:DualRow(parent,y,{type="button",text=L("Farben zurücksetzen","Reset colors"),onClick=function()
+   DoTTrackerDB.colors=nil
+   local a=DoTTrackerDB.appearance or {}
+   for _,key in ipairs({"textColor","nameColor","backgroundColor","borderColor","missingColor","missingTextColor"}) do a[key]=nil end
+   changed()
+   if e.RefreshPage then e:RefreshPage(true) end
+  end},e.BlankRowCfg()); y=y-h
   _,h=W:DualRow(parent,y,color("backgroundColor",L("Balkenhintergrund","Bar background"),{.12,.12,.12,1}),color("borderColor",L("Rahmenfarbe","Border color"),{0,0,0,1})); y=y-h
   _,h=W:DualRow(parent,y,slider("borderSize",L("Rahmenstärke","Border thickness"),0,4,1),e.BlankRowCfg()); y=y-h
   _,h=W:SectionHeader(parent,L("FEHLENDE DOTS","MISSING DOTS"),y); y=y-h
