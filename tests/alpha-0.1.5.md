@@ -7,3 +7,6 @@ Pending: multiple enemies, focus/target switching, duplicate handling, nameplate
 
 ## Multi-target follow-up
 User confirms multi-dot tracking works and additional enemy bars are created when applying DoTs to multiple enemies. Independent expiration, duplicate handling, focus and nameplate loss remain unverified.
+
+## Nameplates disabled
+User reports that only the currently targeted enemy is tracked with nameplates disabled. Focus and boss tokens remain untested. Native tracking of enemies without a reachable unit token is not established; estimated fallback requires permitted unambiguous cast/target association and must not bypass secret restrictions.
