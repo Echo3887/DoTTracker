@@ -38,6 +38,22 @@ local root=CreateFrame("Frame",nil,UIParent)
 root:SetSize(300,20)
 root:SetPoint("CENTER",UIParent,"CENTER",350,0)
 D.root=root
+root:SetClampedToScreen(true)
+function D.Layout()
+ local h=25+#D.GetRows()*22
+ local count=DoTTrackerDB.maxUnits
+ local per=math.max(1,math.min(count,math.floor((UIParent:GetHeight()-80)/h)))
+ local cols=math.ceil(count/per)
+ local w=cols*310-10
+ local height=per*h-5
+ local scale=math.min(1,(UIParent:GetWidth()-40)/w,(UIParent:GetHeight()-40)/height)
+ return per,h,w,height,scale
+end
+function D.ApplyLayout()
+ if InCombatLockdown() then return end
+ local per,h,w,height,scale=D.Layout()
+ root:SetSize(w,height); root:SetScale(scale)
+end
 function D.ApplyPosition()
  if InCombatLockdown() then return end
  local p=DoTTrackerDB.position or {point="CENTER",relPoint="CENTER",x=350,y=0}
@@ -99,7 +115,8 @@ local function build(u)
 end
 local function refresh()
  if not DoTTrackerDB then return end
- local seen, y={},0
+ local seen={}
+ local per,h=D.Layout()
  for _,u in ipairs(order) do
   local s=slots[u]
   local show=exists(u) and engaged(u) and #seen<DoTTrackerDB.maxUnits
@@ -111,16 +128,17 @@ local function refresh()
   if s then
    if show then
     seen[#seen+1]=u
-    s.host:ClearAllPoints(); s.host:SetPoint("TOPLEFT",root,"TOPLEFT",0,-y)
+    s.host:ClearAllPoints(); s.host:SetPoint("TOPLEFT",root,"TOPLEFT",math.floor((#seen-1)/per)*310,-((#seen-1)%per)*h)
     s.name:SetText(UnitName(u)); s.host:Show();
     if not s.visible then for _,c in ipairs(s.containers) do if c.UpdateAllAuras then c:UpdateAllAuras() end end end
     s.visible=true
-    y=y+s.height+5
+
    else s.host:Hide(); s.visible=false end
   end
  end
 end
 local queued=false
+D.RefreshLayout=function() D.ApplyLayout(); refresh() end
 local function queue()
  if queued then return end
  queued=true; C_Timer.After(0,function() queued=false; refresh() end)
@@ -130,8 +148,9 @@ event:SetScript("OnEvent",function(self,e,arg)
   if arg~="DoTTracker" then return end
   DoTTrackerDB=DoTTrackerDB or {}; local db=DoTTrackerDB
   db.spells=db.spells or {}; db.maxUnits=db.maxUnits or 8
-  D.ApplyPosition()
   for _,s in ipairs(D.spells) do if db.spells[s[1]]==nil then db.spells[s[1]]=s[5] end end
+  if db.maxUnits~=4 and db.maxUnits~=8 and db.maxUnits~=12 and db.maxUnits~=16 then db.maxUnits=8 end
+  D.ApplyLayout(); D.ApplyPosition()
   self:UnregisterEvent(e)
   if select(2,UnitClass("player"))~="WARLOCK" then return end
   for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","INSTANCE_ENCOUNTER_ENGAGE_UNIT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UNIT_AURA","UNIT_THREAT_LIST_UPDATE","UNIT_FACTION","UNIT_FLAGS"}) do self:RegisterEvent(ev) end
@@ -142,13 +161,14 @@ event:SetScript("OnEvent",function(self,e,arg)
    slots[u]=s
   end
  end
+ if e=="PLAYER_REGEN_ENABLED" or e=="PLAYER_ENTERING_WORLD" then D.ApplyLayout() end
  queue()
 end)
 SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.2.3-alpha")
+ print("DoTTracker 0.2.4-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug auras" then
@@ -166,4 +186,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.2.3-alpha loaded; /dottracker")
+print("DoTTracker 0.2.4-alpha loaded; /dottracker")
