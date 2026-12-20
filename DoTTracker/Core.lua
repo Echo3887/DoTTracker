@@ -16,6 +16,19 @@ local function exists(u)
  local attack=UnitCanAttack("player",u)
  return public(attack) and attack==true
 end
+local function engaged(u)
+ local combat=UnitAffectingCombat("player")
+ if public(combat) and combat then
+  local fighting=UnitAffectingCombat(u)
+  local threat=UnitThreatSituation("player",u)
+  if public(threat) and threat~=nil then return true end
+  if u=="target" or u=="focus" or u:match("^boss%d+$") then
+   if public(fighting) and fighting then return true end
+  end
+ end
+ local ok,a=pcall(C_UnitAuras.GetAuraDataByIndex,u,1,"HARMFUL|PLAYER")
+ return ok and public(a) and a~=nil
+end
 local function same(a,b)
  if not C_Secrets.CanCompareUnitTokens(a,b) or C_Secrets.ShouldUnitComparisonBeSecret(a,b) then return false end
  local v=UnitIsUnit(a,b)
@@ -38,11 +51,7 @@ local function build(u)
  host:SetSize(300,20)
  local name=host:CreateFontString(nil,"OVERLAY")
  font(name); name:SetPoint("TOPLEFT")
- local c=CreateFrame("AuraContainer",nil,host,"CustomAuraContainerTemplate, DisableUntrustedLayoutScriptsTemplate")
- c:SetPoint("TOPLEFT",host,"TOPLEFT",0,-20)
- c:SetFrameLevel(host:GetFrameLevel()+5)
- c:SetAuraProcessingPolicy(CustomAuraContainerAuraProcessingPolicy.None)
- c:SetUnit(u)
+ local containers={}
  local y=0
  for _,s in ipairs(D.spells) do
   if DoTTrackerDB.spells[s[1]] then
@@ -53,9 +62,12 @@ local function build(u)
    local icon=row:CreateTexture(nil,"ARTWORK"); icon:SetSize(20,20); icon:SetPoint("LEFT"); icon:SetTexture(s[3]); icon:SetDesaturated(true)
    local label=row:CreateFontString(nil,"OVERLAY"); font(label); label:SetPoint("LEFT",24,0); label:SetText(C_Spell.GetSpellName(s[2][1]) or s[1])
    local unknown=row:CreateFontString(nil,"OVERLAY"); font(unknown); unknown:SetPoint("RIGHT",-4,0); unknown:SetText("—")
-   c:AddAuraSlot(s[1],"HARMFUL|PLAYER",{candidateFilters={includeSpellIDs=s[2]},initializeFrame=function(button)
+   local c=CreateFrame("AuraContainer",nil,host,"CustomAuraContainerTemplate, DisableUntrustedLayoutScriptsTemplate")
+   c:SetPoint("TOPLEFT",host,"TOPLEFT",0,-20-offset)
+   c:SetFrameLevel(host:GetFrameLevel()+5)
+   c:SetAuraProcessingPolicy(CustomAuraContainerAuraProcessingPolicy.None)
+   c:AddAuraGroup(s[1],"HARMFUL|PLAYER",{maxFrameCount=1,candidateFilters={includeSpellIDs=s[2]},initializeFrame=function(button)
     button:SetSize(300,20)
-    button:SetPoint("TOPLEFT",row,"TOPLEFT")
     local art=button:CreateTexture(nil,"ARTWORK"); art:SetSize(20,20); art:SetPoint("LEFT")
     local bar=CreateFrame("StatusBar",nil,button); bar:SetPoint("TOPLEFT",20,0); bar:SetPoint("BOTTOMRIGHT"); bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar"); bar:SetStatusBarColor(unpack(s[4]))
     local text=bar:CreateFontString(nil,"OVERLAY"); font(text); text:SetPoint("RIGHT",-4,0)
@@ -63,18 +75,19 @@ local function build(u)
     local count=bar:CreateFontString(nil,"OVERLAY"); font(count); count:SetPoint("RIGHT",text,"LEFT",-8,0)
     button:SetIcon(art); button:SetDurationBar(bar,{direction=Enum.StatusBarTimerDirection.RemainingTime}); button:SetDurationText(text); button:SetApplicationCount(count)
    end})
+   c:SetUnit(u); containers[#containers+1]=c
    y=y+22
   end
  end
  host:SetHeight(20+y); host:Hide()
- return {host=host,name=name,container=c,height=20+y}
+ return {host=host,name=name,containers=containers,height=20+y}
 end
 local function refresh()
  if not DoTTrackerDB then return end
  local seen, y={},0
  for _,u in ipairs(order) do
   local s=slots[u]
-  local show=exists(u) and #seen<DoTTrackerDB.maxUnits
+  local show=exists(u) and engaged(u) and #seen<DoTTrackerDB.maxUnits
   if show then for _,a in ipairs(seen) do if same(a,u) then show=false; break end end end
   if show and not s and not InCombatLockdown() then
    local ok,result=pcall(build,u)
@@ -85,9 +98,10 @@ local function refresh()
     seen[#seen+1]=u
     s.host:ClearAllPoints(); s.host:SetPoint("TOPLEFT",root,"TOPLEFT",0,-y)
     s.name:SetText(UnitName(u)); s.host:Show();
-    if s.container.UpdateAllAuras then s.container:UpdateAllAuras() end
+    if not s.visible then for _,c in ipairs(s.containers) do if c.UpdateAllAuras then c:UpdateAllAuras() end end end
+    s.visible=true
     y=y+s.height+5
-   else s.host:Hide() end
+   else s.host:Hide(); s.visible=false end
   end
  end
 end
@@ -104,7 +118,7 @@ event:SetScript("OnEvent",function(self,e,arg)
   for _,s in ipairs(D.spells) do if db.spells[s[1]]==nil then db.spells[s[1]]=s[5] end end
   self:UnregisterEvent(e)
   if select(2,UnitClass("player"))~="WARLOCK" then return end
-  for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","INSTANCE_ENCOUNTER_ENGAGE_UNIT","PLAYER_REGEN_ENABLED","UNIT_FACTION","UNIT_FLAGS"}) do self:RegisterEvent(ev) end
+  for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","INSTANCE_ENCOUNTER_ENGAGE_UNIT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UNIT_AURA","UNIT_THREAT_LIST_UPDATE","UNIT_FACTION","UNIT_FLAGS"}) do self:RegisterEvent(ev) end
   -- Preallocate outside combat; never create restricted containers in combat.
   for _,u in ipairs(order) do
    local ok,s=pcall(build,u)
@@ -114,9 +128,11 @@ event:SetScript("OnEvent",function(self,e,arg)
  end
  queue()
 end)
-event:RegisterEvent("ADDON_LOADED")
 SLASH_DOTTRACKER1="/dtt"
-SlashCmdList.DOTTRACKER=function(msg)
+SLASH_DOTTRACKER2="/dottracker"
+SlashCmdList["DOTTRACKER"]=function(msg)
+ DoTTrackerDB=DoTTrackerDB or {}
+ print("DoTTracker 0.1.2-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug auras" then
@@ -130,3 +146,6 @@ SlashCmdList.DOTTRACKER=function(msg)
  elseif msg=="debug units" then for _,u in ipairs(order) do local v=UnitExists(u); print(u,public(v) and tostring(v) or "SECRET") end
  else print("DTT alpha: /dtt debug on | debug off | debug units | debug auras") end
 end
+
+event:RegisterEvent("ADDON_LOADED")
+print("DoTTracker 0.1.2-alpha loaded; /dottracker")
