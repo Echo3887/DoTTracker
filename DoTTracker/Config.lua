@@ -44,7 +44,7 @@ local function updatePreview()
    D.Decorate(f,missing)
    f:SetValue(missing and 0 or remaining); f.timer:SetText(missing and (D.Style("missingMarker",true) and "—" or "") or string.format("%.1f",remaining))
    f.icon:SetDesaturated(missing and D.Style("missingDesaturate",true)); f.icon:SetAlpha(missing and D.Style("missingIconAlpha",1) or 1)
-   if missing then D.Font(f.label,fs,"missingTextColor"); D.Font(f.timer,fs,"missingTextColor") end
+   if missing then D.Font(f.label,fs,"missingTextColor"); D.Font(f.timer,fs,"missingTextColor") elseif D.Style("warningEnabled",true) and remaining<=D.WarningSeconds(effect[1]) then f.timer:SetTextColor(unpack(D.Style("warningColor",{1,.27,.27,1}))) end
    f:SetStatusBarColor(unpack(D.MemberColor(s,effect))); f.icon:SetTexture(s[3]); f.label:SetText(C_Spell.GetSpellName(s[2][1]) or s[1]); f:Show()
   end
   host:Show()
@@ -126,7 +126,7 @@ local function register()
   _,h=W:DualRow(parent,y,{type="button",text=L("Farben zurücksetzen","Reset colors"),onClick=function()
    DoTTrackerDB.colors=nil
    local a=DoTTrackerDB.appearance or {}
-   for _,key in ipairs({"textColor","nameColor","backgroundColor","borderColor","missingColor","missingTextColor"}) do a[key]=nil end
+   for _,key in ipairs({"textColor","nameColor","backgroundColor","borderColor","missingColor","missingTextColor","warningColor"}) do a[key]=nil end
    changed()
    if e.RefreshPage then e:RefreshPage(true) end
   end},e.BlankRowCfg()); y=y-h
@@ -136,6 +136,16 @@ local function register()
   _,h=W:DualRow(parent,y,color("missingColor",L("Hintergrund","Background"),{.12,.12,.12,1}),color("missingTextColor",L("Textfarbe","Text color"),{1,1,1,1})); y=y-h
   _,h=W:DualRow(parent,y,toggleStyle("missingDesaturate",L("Symbol entsättigen","Desaturate icon"),true),toggleStyle("missingMarker",L("Strich anzeigen","Show dash"),true)); y=y-h
   _,h=W:DualRow(parent,y,{type="slider",text=L("Symboltransparenz","Icon opacity"),min=0,max=100,step=5,getValue=function() return D.Style("missingIconAlpha",1)*100 end,setValue=function(v) styleSet("missingIconAlpha",v/100) end},e.BlankRowCfg()); y=y-h
+  _,h=W:SectionHeader(parent,L("RESTLAUFZEITWARNUNG","DURATION WARNING"),y); y=y-h
+  _,h=W:DualRow(parent,y,toggleStyle("warningEnabled",L("Warnung aktivieren","Enable warning"),true),color("warningColor",L("Warnfarbe","Warning color"),{1,.27,.27,1})); y=y-h
+  local function warningSlider(key)
+   return {type="slider",text=labels[key].." (s)",min=0,max=30,step=1,getValue=function() return D.WarningSeconds(key) end,setValue=function(v)
+    DoTTrackerDB.warningSeconds=DoTTrackerDB.warningSeconds or {}; DoTTrackerDB.warningSeconds[key]=v; changed()
+   end}
+  end
+  for i=1,#D.defaultOrder,2 do
+   _,h=W:DualRow(parent,y,warningSlider(D.defaultOrder[i]),warningSlider(D.defaultOrder[i+1])); y=y-h
+  end
   _,h=W:SectionHeader(parent,L("ZAUBER – /reload erforderlich","SPELLS – /reload required"),y); y=y-h
   local function spellCfg(s)
    if not s then return e.BlankRowCfg() end
