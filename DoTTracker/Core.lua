@@ -89,6 +89,23 @@ function D.Style(key,default)
  if v==nil then return default end
  return v
 end
+D.warningDefaults={corruption=3,bane=3,siphon=3,immolate=3,brand=2,curse=5}
+function D.WarningSeconds(key)
+ return (DoTTrackerDB.warningSeconds or {})[key] or D.warningDefaults[key] or 3
+end
+function D.WarningOptions(key)
+ local seconds=D.WarningSeconds(key)
+ if not D.Style("warningEnabled",true) or seconds<=0 then return nil end
+ if not C_CurveUtil or not C_CurveUtil.CreateColorCurve or not Enum.DurationTextBindingProperty then return nil end
+ local curve=C_CurveUtil.CreateColorCurve()
+ local warn=CreateColor(unpack(D.Style("warningColor",{1,.27,.27,1})))
+ local normal=CreateColor(unpack(D.Style("textColor",{1,1,1,1})))
+ curve:AddPoint(0,warn)
+ curve:AddPoint(seconds,warn)
+ curve:AddPoint(seconds+.01,normal)
+ curve:AddPoint(86400,normal)
+ return {textColor={curve=curve,property=Enum.DurationTextBindingProperty.RemainingDuration}}
+end
 function D.Font(fs,size,kind)
  local e=EllesmereUI
  local path=STANDARD_TEXT_FONT
@@ -164,7 +181,7 @@ local function build(u)
     local title=bar:CreateFontString(nil,"OVERLAY"); D.Font(title,fs); title:SetPoint("LEFT",4,0); title:SetText(C_Spell.GetSpellName(member[2][1]) or member[1])
     local count=bar:CreateFontString(nil,"OVERLAY"); D.Font(count,fs); count:SetPoint("RIGHT",text,"LEFT",-8,0)
     if s.members then button:SetSpellName(title) end
-    button:SetIcon(art); button:SetDurationBar(bar,{direction=Enum.StatusBarTimerDirection.RemainingTime}); button:SetDurationText(text); button:SetApplicationCount(count)
+    button:SetIcon(art); button:SetDurationBar(bar,{direction=Enum.StatusBarTimerDirection.RemainingTime}); button:SetDurationText(text,D.WarningOptions(s[1])); button:SetApplicationCount(count)
    end})
    c:SetEnabled(true); containers[#containers+1]=c
    end
@@ -231,7 +248,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.2.10-alpha")
+ print("DoTTracker 0.2.11-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug auras" then
@@ -249,4 +266,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.2.10-alpha loaded; /dottracker")
+print("DoTTracker 0.2.11-alpha loaded; /dottracker")
