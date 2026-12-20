@@ -13,3 +13,21 @@ D.spells = {
 {"tongues",{1714,11719},136140,{.56,.39,.67},false},
 {"exhaustion",{18223},136162,{.63,.5,.28},false},
 }
+
+local curses={elements=true,recklessness=true,weakness=true,tongues=true,exhaustion=true}
+function D.GetRows()
+ local rows,group={},nil
+ for _,s in ipairs(D.spells) do
+  if DoTTrackerDB.spells[s[1]] then
+   if curses[s[1]] then
+    if not group then
+     group={"curse",{},s[3],{.36,.57,.77},true,members={}}
+     rows[#rows+1]=group
+    end
+    group.members[#group.members+1]=s
+    for _,id in ipairs(s[2]) do group[2][#group[2]+1]=id end
+   else rows[#rows+1]=s end
+  end
+ end
+ return rows
+end
