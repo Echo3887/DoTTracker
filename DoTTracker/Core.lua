@@ -136,14 +136,16 @@ local function build(u)
  for _,s in ipairs(D.GetRows()) do
   do
    local offset=y
-   local spellSet={}
-   for _,id in ipairs(s[2]) do spellSet[id]=true end
    local row=CreateFrame("Frame",nil,host,"DisableUntrustedLayoutScriptsTemplate")
    row:SetFrameLevel(host:GetFrameLevel()+1); row:SetSize(width,bh); row:SetPoint("TOPLEFT",host,"TOPLEFT",0,-header-offset)
    D.Decorate(row,true)
    local icon=row:CreateTexture(nil,"ARTWORK"); icon:SetSize(bh,bh); icon:SetPoint("LEFT"); icon:SetTexture(s[3]); icon:SetDesaturated(D.Style("missingDesaturate",true)); icon:SetAlpha(D.Style("missingIconAlpha",1))
    local label=row:CreateFontString(nil,"OVERLAY"); D.Font(label,fs,"missingTextColor"); label:SetPoint("LEFT",bh+4,0); label:SetText(s.members and (s[1]=="bane" and (GetLocale()=="deDE" and "Omen" or "Bane") or (GetLocale()=="deDE" and "Fluch" or "Curse")) or C_Spell.GetSpellName(s[2][1]) or s[1])
    local unknown=row:CreateFontString(nil,"OVERLAY"); D.Font(unknown,fs,"missingTextColor"); unknown:SetPoint("RIGHT",-4,0); unknown:SetText(D.Style("missingMarker",true) and "—" or "")
+   for _,member in ipairs(s.members or {s}) do
+   local spellSet={}
+   for _,id in ipairs(member[2]) do spellSet[id]=true end
+   local memberColor=D.MemberColor(member,s)
    local c=CreateFrame("AuraContainer",nil,host,"CustomAuraContainerTemplate, DisableUntrustedLayoutScriptsTemplate")
    c:SetPoint("TOPLEFT",host,"TOPLEFT",0,-header-offset)
    c:SetFrameLevel(host:GetFrameLevel()+5)
@@ -154,17 +156,18 @@ local function build(u)
    c:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Down)
    c:SetFlowLayoutPadding(0,0,0,0)
    c:SetUnit(u)
-   c:AddAuraGroup(s[1],"HARMFUL|PLAYER",{maxFrameCount=1,candidateFilters={includeSpellIDs=spellSet},layout={elementWidth=width,elementHeight=bh,elementSpacing=0,groupSpacing=0,layoutIndex=1},initializeFrame=function(button)
+   c:AddAuraGroup(member[1],"HARMFUL|PLAYER",{maxFrameCount=1,candidateFilters={includeSpellIDs=spellSet},layout={elementWidth=width,elementHeight=bh,elementSpacing=0,groupSpacing=0,layoutIndex=1},initializeFrame=function(button)
     button:SetSize(width,bh); D.Decorate(button,false)
     local art=button:CreateTexture(nil,"ARTWORK"); art:SetSize(bh,bh); art:SetPoint("LEFT")
-    local bar=CreateFrame("StatusBar",nil,button,"DisableUntrustedLayoutScriptsTemplate"); bar:SetPoint("TOPLEFT",bh,0); bar:SetPoint("BOTTOMRIGHT"); bar:SetStatusBarTexture(D.Texture(texture)); bar:SetStatusBarColor(unpack(s[4]))
+    local bar=CreateFrame("StatusBar",nil,button,"DisableUntrustedLayoutScriptsTemplate"); bar:SetPoint("TOPLEFT",bh,0); bar:SetPoint("BOTTOMRIGHT"); bar:SetStatusBarTexture(D.Texture(texture)); bar:SetStatusBarColor(unpack(memberColor))
     local text=bar:CreateFontString(nil,"OVERLAY"); D.Font(text,fs); text:SetPoint("RIGHT",-4,0)
-    local title=bar:CreateFontString(nil,"OVERLAY"); D.Font(title,fs); title:SetPoint("LEFT",4,0); title:SetText(C_Spell.GetSpellName(s[2][1]) or s[1])
+    local title=bar:CreateFontString(nil,"OVERLAY"); D.Font(title,fs); title:SetPoint("LEFT",4,0); title:SetText(C_Spell.GetSpellName(member[2][1]) or member[1])
     local count=bar:CreateFontString(nil,"OVERLAY"); D.Font(count,fs); count:SetPoint("RIGHT",text,"LEFT",-8,0)
     if s.members then button:SetSpellName(title) end
     button:SetIcon(art); button:SetDurationBar(bar,{direction=Enum.StatusBarTimerDirection.RemainingTime}); button:SetDurationText(text); button:SetApplicationCount(count)
    end})
    c:SetEnabled(true); containers[#containers+1]=c
+   end
    y=y+bh+spacing
   end
  end
@@ -228,7 +231,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.2.8-alpha")
+ print("DoTTracker 0.2.9-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug auras" then
@@ -246,4 +249,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.2.8-alpha loaded; /dottracker")
+print("DoTTracker 0.2.9-alpha loaded; /dottracker")
