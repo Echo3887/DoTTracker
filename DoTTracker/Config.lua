@@ -21,7 +21,7 @@ local function updatePreview()
    hosts[target]=host
   end
   host:SetSize(width,h-gap)
-  D.Font(host.heading,fs)
+  D.Font(host.heading,fs,"nameColor")
   D.Place(host,target,preview,h,secondary,width)
   host.heading:SetText(L("Beispielgegner ","Example enemy ")..target)
   for _,f in ipairs(host.rows) do f:Hide() end
@@ -40,7 +40,11 @@ local function updatePreview()
    end
    f:SetSize(width-bh,bh); f:ClearAllPoints(); f:SetPoint("TOPLEFT",host,"TOPLEFT",bh,-header-(n-1)*(bh+spacing)); f.icon:SetSize(bh,bh); D.Font(f.label,fs); D.Font(f.timer,fs); f:SetStatusBarTexture(D.Texture(texture))
    local remaining=2+((target*3+n*2)%17)
-   f:SetValue(remaining); f.timer:SetText(string.format("%.1f",remaining))
+   local missing=(target+n)%5==0
+   D.Decorate(f,missing)
+   f:SetValue(missing and 0 or remaining); f.timer:SetText(missing and (D.Style("missingMarker",true) and "—" or "") or string.format("%.1f",remaining))
+   f.icon:SetDesaturated(missing and D.Style("missingDesaturate",true)); f.icon:SetAlpha(missing and D.Style("missingIconAlpha",1) or 1)
+   if missing then D.Font(f.label,fs,"missingTextColor"); D.Font(f.timer,fs,"missingTextColor") end
    f:SetStatusBarColor(unpack(effect[4])); f.icon:SetTexture(s[3]); f.label:SetText(C_Spell.GetSpellName(s[2][1]) or s[1]); f:Show()
   end
   host:Show()
@@ -84,6 +88,42 @@ local function register()
   local items={}
   for _,key in ipairs(D.defaultOrder) do items[#items+1]={key=key,label=labels[key]} end
   _,h=W:DualRow(parent,y,{type="reorderCheck",text=L("Balkenreihenfolge","Bar order"),items=items,grip=true,getValue=function() return true end,setValue=function() end,openOrder=function() return DoTTrackerDB.rowOrder or D.defaultOrder end,setOrder=function(keys) DoTTrackerDB.rowOrder={unpack(keys)}; changed() end},e.BlankRowCfg()); y=y-h
+  local function styleSet(key,v)
+   DoTTrackerDB.appearance=DoTTrackerDB.appearance or {}; DoTTrackerDB.appearance[key]=v; changed()
+  end
+  local function dropdown(key,label,values,order,default)
+   return {type="dropdown",text=label,values=values,order=order,getValue=function() return D.Style(key,default) end,setValue=function(v) styleSet(key,v) end}
+  end
+  local function toggleStyle(key,label,default)
+   return {type="toggle",text=label,getValue=function() return D.Style(key,default) end,setValue=function(v) styleSet(key,v) end}
+  end
+  local function color(key,label,default,spell)
+   return {type="colorpicker",text=label,hasAlpha=true,getValue=function()
+    if spell then return unpack((DoTTrackerDB.colors or {})[key] or default) end
+    return unpack(D.Style(key,default))
+   end,setValue=function(r,g,b,a)
+    if spell then DoTTrackerDB.colors=DoTTrackerDB.colors or {}; DoTTrackerDB.colors[key]={r,g,b,a or 1}; changed()
+    else styleSet(key,{r,g,b,a or 1}) end
+   end}
+  end
+  _,h=W:SectionHeader(parent,L("SCHRIFT","FONT"),y); y=y-h
+  local fonts,fontOrder={EUI="EllesmereUI",Blizzard="Blizzard"},{"EUI","Blizzard"}
+  if lsm then for _,name in ipairs(lsm:List("font")) do if not fonts[name] then fonts[name]=name; fontOrder[#fontOrder+1]=name end end end
+  _,h=W:DualRow(parent,y,dropdown("font",L("Schriftart","Font"),fonts,fontOrder,"EUI"),dropdown("outline",L("Schriftkontur","Outline"),{NONE=L("Keine","None"),OUTLINE=L("Dünn","Thin"),THICKOUTLINE=L("Dick","Thick")},{"NONE","OUTLINE","THICKOUTLINE"},"OUTLINE")); y=y-h
+  _,h=W:DualRow(parent,y,toggleStyle("shadow",L("Schriftschatten","Shadow"),false),color("textColor",L("Zaubertext","Spell text"),{1,1,1,1})); y=y-h
+  _,h=W:DualRow(parent,y,color("nameColor",L("Gegnername","Enemy name"),{1,1,1,1}),e.BlankRowCfg()); y=y-h
+  _,h=W:SectionHeader(parent,L("FARBEN UND RAHMEN","COLORS AND BORDERS"),y); y=y-h
+  local defaults={corruption={.57,.32,.68,1},bane={.66,.28,.32,1},siphon={.32,.66,.44,1},immolate={.88,.41,.17,1},brand={.75,.32,.27,1},curse={.36,.57,.77,1}}
+  for i=1,#D.defaultOrder,2 do
+   local a,b=D.defaultOrder[i],D.defaultOrder[i+1]
+   _,h=W:DualRow(parent,y,color(a,labels[a],defaults[a],true),color(b,labels[b],defaults[b],true)); y=y-h
+  end
+  _,h=W:DualRow(parent,y,color("backgroundColor",L("Balkenhintergrund","Bar background"),{.12,.12,.12,1}),color("borderColor",L("Rahmenfarbe","Border color"),{0,0,0,1})); y=y-h
+  _,h=W:DualRow(parent,y,slider("borderSize",L("Rahmenstärke","Border thickness"),0,4,1),e.BlankRowCfg()); y=y-h
+  _,h=W:SectionHeader(parent,L("FEHLENDE DOTS","MISSING DOTS"),y); y=y-h
+  _,h=W:DualRow(parent,y,color("missingColor",L("Hintergrund","Background"),{.12,.12,.12,1}),color("missingTextColor",L("Textfarbe","Text color"),{1,1,1,1})); y=y-h
+  _,h=W:DualRow(parent,y,toggleStyle("missingDesaturate",L("Symbol entsättigen","Desaturate icon"),true),toggleStyle("missingMarker",L("Strich anzeigen","Show dash"),true)); y=y-h
+  _,h=W:DualRow(parent,y,{type="slider",text=L("Symboltransparenz","Icon opacity"),min=0,max=100,step=5,getValue=function() return D.Style("missingIconAlpha",1)*100 end,setValue=function(v) styleSet("missingIconAlpha",v/100) end},e.BlankRowCfg()); y=y-h
   _,h=W:SectionHeader(parent,L("ZAUBER – /reload erforderlich","SPELLS – /reload required"),y); y=y-h
   local function spellCfg(s)
    if not s then return e.BlankRowCfg() end
