@@ -16,10 +16,20 @@ D.spells = {
 
 local groups={elements="curse",recklessness="curse",weakness="curse",tongues="curse",exhaustion="curse",agony="bane",doom="bane",havoc="bane"}
 local colors={curse={.36,.57,.77},bane={.66,.28,.32}}
+function D.IsLearned(s)
+ local check=C_SpellBook and C_SpellBook.IsSpellKnownOrInSpellBook
+ if not check then return true end
+ for _,id in ipairs(s[2]) do
+  local ok,known=pcall(check,id,Enum.SpellBookSpellBank.Player,true)
+  if not ok or issecretvalue(known) then return true end
+  if known then return true end
+ end
+ return false
+end
 function D.GetRows()
  local rows,merged={},{}
  for _,s in ipairs(D.spells) do
-  if DoTTrackerDB.spells[s[1]] then
+  if DoTTrackerDB.spells[s[1]] and D.IsLearned(s) then
    local key=groups[s[1]]
    if key then
     local group=merged[key]
