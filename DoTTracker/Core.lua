@@ -65,8 +65,14 @@ local function build(u)
    local c=CreateFrame("AuraContainer",nil,host,"CustomAuraContainerTemplate, DisableUntrustedLayoutScriptsTemplate")
    c:SetPoint("TOPLEFT",host,"TOPLEFT",0,-20-offset)
    c:SetFrameLevel(host:GetFrameLevel()+5)
+   c:SetEnabled(false)
    c:SetAuraProcessingPolicy(CustomAuraContainerAuraProcessingPolicy.None)
-   c:AddAuraGroup(s[1],"HARMFUL|PLAYER",{maxFrameCount=1,candidateFilters={includeSpellIDs=s[2]},initializeFrame=function(button)
+   c:SetFlowLayoutAxis(AnchorUtil.FlowLayoutAxis.Vertical)
+   c:SetFlowLayoutAnchorPoint("TOPLEFT")
+   c:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Down)
+   c:SetFlowLayoutPadding(0,0,0,0)
+   c:SetUnit(u)
+   c:AddAuraGroup(s[1],"HARMFUL|PLAYER",{maxFrameCount=1,candidateFilters={includeSpellIDs=s[2]},layout={elementWidth=300,elementHeight=20,elementSpacing=0,groupSpacing=0,layoutIndex=1},initializeFrame=function(button)
     button:SetSize(300,20)
     local art=button:CreateTexture(nil,"ARTWORK"); art:SetSize(20,20); art:SetPoint("LEFT")
     local bar=CreateFrame("StatusBar",nil,button); bar:SetPoint("TOPLEFT",20,0); bar:SetPoint("BOTTOMRIGHT"); bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar"); bar:SetStatusBarColor(unpack(s[4]))
@@ -75,7 +81,7 @@ local function build(u)
     local count=bar:CreateFontString(nil,"OVERLAY"); font(count); count:SetPoint("RIGHT",text,"LEFT",-8,0)
     button:SetIcon(art); button:SetDurationBar(bar,{direction=Enum.StatusBarTimerDirection.RemainingTime}); button:SetDurationText(text); button:SetApplicationCount(count)
    end})
-   c:SetUnit(u); containers[#containers+1]=c
+   c:SetEnabled(true); containers[#containers+1]=c
    y=y+22
   end
  end
@@ -132,7 +138,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.1.3-alpha")
+ print("DoTTracker 0.1.4-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug auras" then
@@ -148,4 +154,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.1.3-alpha loaded; /dottracker")
+print("DoTTracker 0.1.4-alpha loaded; /dottracker")
