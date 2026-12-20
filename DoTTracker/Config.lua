@@ -156,6 +156,15 @@ local function register()
   for i=1,#D.spells,2 do
    _,h=W:DualRow(parent,y,spellCfg(D.spells[i]),spellCfg(D.spells[i+1])); y=y-h
   end
+  _,h=W:SectionHeader(parent,L("ZUSÄTZLICHE GEGNERQUELLEN","ADDITIONAL ENEMY SOURCES"),y); y=y-h
+  local function source(key,label)
+   return {type="toggle",text=label,getValue=function() return (DoTTrackerDB.sources or {})[key] or false end,setValue=function(v)
+    DoTTrackerDB.sources=DoTTrackerDB.sources or {}; DoTTrackerDB.sources[key]=v; changed()
+   end}
+  end
+  _,h=W:DualRow(parent,y,source("petTargets",L("Begleiterziel","Pet target")),source("partyTargets",L("Gruppenziele","Party targets"))); y=y-h
+  _,h=W:DualRow(parent,y,source("raidTargets",L("Raidziele","Raid targets")),source("mouseTarget","Mouseover")); y=y-h
+  _,h=W:DualRow(parent,y,source("indirectTargets",L("Ziel des Ziels / Fokusziels","Target of target / focus")),e.BlankRowCfg()); y=y-h
   return math.abs(y)
  end,onModuleLeave=function() D.TogglePreview(false) end}}})
  if ok and e.MakeUnlockElement and e.RegisterUnlockElements then
