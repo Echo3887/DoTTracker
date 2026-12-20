@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: DoTTracker
 ## Notes: Native Warlock aura tracking for WoW Forever
-## Version: 0.2.2-alpha
+## Version: 0.2.3-alpha
 ## SavedVariables: DoTTrackerDB
 ## OptionalDeps: EllesmereUI
 ## Dependencies: Blizzard_AuraContainer
