@@ -132,13 +132,13 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.1.2-alpha")
+ print("DoTTracker 0.1.3-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug auras" then
   for i=1,40 do
    local ok,a=pcall(C_UnitAuras.GetAuraDataByIndex,"target",i,"HARMFUL|PLAYER")
-   if not ok then print("DTT aura access error"); break end
+   if not ok then print("DTT aura access error:",public(a) and tostring(a) or "SECRET"); break end
    if not public(a) then print("DTT aura secret"); break end
    if not a then break end
    local id=a.spellId; print("DTT aura",i,public(id) and tostring(id) or "SECRET")
@@ -148,4 +148,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.1.2-alpha loaded; /dottracker")
+print("DoTTracker 0.1.3-alpha loaded; /dottracker")
