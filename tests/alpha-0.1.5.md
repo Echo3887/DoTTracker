@@ -10,3 +10,6 @@ User confirms multi-dot tracking works and additional enemy bars are created whe
 
 ## Nameplates disabled
 User reports that only the currently targeted enemy is tracked with nameplates disabled. Focus and boss tokens remain untested. Native tracking of enemies without a reachable unit token is not established; estimated fallback requires permitted unambiguous cast/target association and must not bypass secret restrictions.
+
+## Focus without nameplates
+User confirms focus tracking works in the nameplates-disabled test. Raid-specific availability and restrictions remain unverified.
