@@ -39,24 +39,27 @@ root:SetSize(300,20)
 root:SetPoint("CENTER",UIParent,"CENTER",350,0)
 D.root=root
 root:SetClampedToScreen(true)
-local liveRows
+local liveRows,liveAppearance
 function D.Layout(preview)
- local h=25+(preview and #D.GetRows() or liveRows or #D.GetRows())*22
+ local width,bh,spacing,gap,fs
+ if not preview and liveAppearance then width,bh,spacing,gap,fs=unpack(liveAppearance) else width,bh,spacing,gap,fs=D.Appearance() end
+ local header=math.max(bh,fs+5)
+ local h=header+gap+(preview and #D.GetRows() or liveRows or #D.GetRows())*(bh+spacing)
  local count=DoTTrackerDB.maxUnits
  local right=count-4
  local secondary=right>0 and 4/right or 1
- local w=right>0 and 312+300*secondary or 300
- local height=4*h-5
+ local w=right>0 and width+12+width*secondary or width
+ local height=4*h-gap
  local scale=math.min(1,math.max(1,UIParent:GetWidth()-40)/w,math.max(1,UIParent:GetHeight()-40)/height)
- return 4,h,w,height,scale,secondary
+ return 4,h,w,height,scale,secondary,width,bh,spacing,gap,header
 end
-function D.Place(host,index,parent,h,secondary)
+function D.Place(host,index,parent,h,secondary,width)
  local scale=index<=4 and 1 or secondary
- local x=index<=4 and 0 or 312
+ local x=index<=4 and 0 or width+12
  local y=index<=4 and (index-1)*h or (index-5)*h*scale
  host:SetScale(scale)
  host:ClearAllPoints()
- host:SetPoint("TOPLEFT",parent,"TOPLEFT",x/scale,-y/scale)
+ host:SetPoint("BOTTOMLEFT",parent,"BOTTOMLEFT",x/scale,y/scale)
 end
 function D.ApplyLayout(preview)
  if InCombatLockdown() then return end
@@ -65,23 +68,29 @@ function D.ApplyLayout(preview)
 end
 function D.ApplyPosition()
  if InCombatLockdown() then return end
- local p=DoTTrackerDB.position or {point="CENTER",relPoint="CENTER",x=350,y=0}
+ local p=DoTTrackerDB.position or {point="BOTTOMLEFT",relPoint="CENTER",x=100,y=-250}
  root:ClearAllPoints(); root:SetPoint(p.point,UIParent,p.relPoint,p.x,p.y)
 end
-local function font(fs)
+function D.Font(fs,size)
  local e=EllesmereUI
  local path=STANDARD_TEXT_FONT
  if e and e.GetFontPath then
   local ok,p=pcall(e.GetFontPath,"unitFrames")
   if ok and type(p)=="string" then path=p end
  end
- if not fs:SetFont(path,11,"OUTLINE") then fs:SetFont(STANDARD_TEXT_FONT,11,"OUTLINE") end
+ if not fs:SetFont(path,size,"OUTLINE") then fs:SetFont(STANDARD_TEXT_FONT,size,"OUTLINE") end
+end
+function D.Texture(name)
+ local lsm=LibStub and LibStub("LibSharedMedia-3.0",true)
+ return name~="Default" and lsm and lsm:Fetch("statusbar",name,true) or "Interface\\TargetingFrame\\UI-StatusBar"
 end
 local function build(u)
+ local width,bh,spacing,gap,fs,texture=unpack(liveAppearance)
+ local header=math.max(bh,fs+5)
  local host=CreateFrame("Frame",nil,root,"DisableUntrustedLayoutScriptsTemplate")
- host:SetSize(300,20)
+ host:SetSize(width,bh)
  local name=host:CreateFontString(nil,"OVERLAY")
- font(name); name:SetPoint("TOPLEFT")
+ D.Font(name,fs); name:SetPoint("TOPLEFT")
  local containers={}
  local y=0
  for _,s in ipairs(D.GetRows()) do
@@ -90,13 +99,13 @@ local function build(u)
    local spellSet={}
    for _,id in ipairs(s[2]) do spellSet[id]=true end
    local row=CreateFrame("Frame",nil,host,"DisableUntrustedLayoutScriptsTemplate")
-   row:SetFrameLevel(host:GetFrameLevel()+1); row:SetSize(300,20); row:SetPoint("TOPLEFT",host,"TOPLEFT",0,-20-offset)
+   row:SetFrameLevel(host:GetFrameLevel()+1); row:SetSize(width,bh); row:SetPoint("TOPLEFT",host,"TOPLEFT",0,-header-offset)
    local bg=row:CreateTexture(nil,"BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(.12,.12,.12,1)
-   local icon=row:CreateTexture(nil,"ARTWORK"); icon:SetSize(20,20); icon:SetPoint("LEFT"); icon:SetTexture(s[3]); icon:SetDesaturated(true)
-   local label=row:CreateFontString(nil,"OVERLAY"); font(label); label:SetPoint("LEFT",24,0); label:SetText(s.members and (s[1]=="bane" and (GetLocale()=="deDE" and "Omen" or "Bane") or (GetLocale()=="deDE" and "Fluch" or "Curse")) or C_Spell.GetSpellName(s[2][1]) or s[1])
-   local unknown=row:CreateFontString(nil,"OVERLAY"); font(unknown); unknown:SetPoint("RIGHT",-4,0); unknown:SetText("—")
+   local icon=row:CreateTexture(nil,"ARTWORK"); icon:SetSize(bh,bh); icon:SetPoint("LEFT"); icon:SetTexture(s[3]); icon:SetDesaturated(true)
+   local label=row:CreateFontString(nil,"OVERLAY"); D.Font(label,fs); label:SetPoint("LEFT",bh+4,0); label:SetText(s.members and (s[1]=="bane" and (GetLocale()=="deDE" and "Omen" or "Bane") or (GetLocale()=="deDE" and "Fluch" or "Curse")) or C_Spell.GetSpellName(s[2][1]) or s[1])
+   local unknown=row:CreateFontString(nil,"OVERLAY"); D.Font(unknown,fs); unknown:SetPoint("RIGHT",-4,0); unknown:SetText("—")
    local c=CreateFrame("AuraContainer",nil,host,"CustomAuraContainerTemplate, DisableUntrustedLayoutScriptsTemplate")
-   c:SetPoint("TOPLEFT",host,"TOPLEFT",0,-20-offset)
+   c:SetPoint("TOPLEFT",host,"TOPLEFT",0,-header-offset)
    c:SetFrameLevel(host:GetFrameLevel()+5)
    c:SetEnabled(false)
    c:SetAuraProcessingPolicy(CustomAuraContainerAuraProcessingPolicy.None)
@@ -105,27 +114,27 @@ local function build(u)
    c:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Down)
    c:SetFlowLayoutPadding(0,0,0,0)
    c:SetUnit(u)
-   c:AddAuraGroup(s[1],"HARMFUL|PLAYER",{maxFrameCount=1,candidateFilters={includeSpellIDs=spellSet},layout={elementWidth=300,elementHeight=20,elementSpacing=0,groupSpacing=0,layoutIndex=1},initializeFrame=function(button)
-    button:SetSize(300,20)
-    local art=button:CreateTexture(nil,"ARTWORK"); art:SetSize(20,20); art:SetPoint("LEFT")
-    local bar=CreateFrame("StatusBar",nil,button,"DisableUntrustedLayoutScriptsTemplate"); bar:SetPoint("TOPLEFT",20,0); bar:SetPoint("BOTTOMRIGHT"); bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar"); bar:SetStatusBarColor(unpack(s[4]))
-    local text=bar:CreateFontString(nil,"OVERLAY"); font(text); text:SetPoint("RIGHT",-4,0)
-    local title=bar:CreateFontString(nil,"OVERLAY"); font(title); title:SetPoint("LEFT",4,0); title:SetText(C_Spell.GetSpellName(s[2][1]) or s[1])
-    local count=bar:CreateFontString(nil,"OVERLAY"); font(count); count:SetPoint("RIGHT",text,"LEFT",-8,0)
+   c:AddAuraGroup(s[1],"HARMFUL|PLAYER",{maxFrameCount=1,candidateFilters={includeSpellIDs=spellSet},layout={elementWidth=width,elementHeight=bh,elementSpacing=0,groupSpacing=0,layoutIndex=1},initializeFrame=function(button)
+    button:SetSize(width,bh)
+    local art=button:CreateTexture(nil,"ARTWORK"); art:SetSize(bh,bh); art:SetPoint("LEFT")
+    local bar=CreateFrame("StatusBar",nil,button,"DisableUntrustedLayoutScriptsTemplate"); bar:SetPoint("TOPLEFT",bh,0); bar:SetPoint("BOTTOMRIGHT"); bar:SetStatusBarTexture(D.Texture(texture)); bar:SetStatusBarColor(unpack(s[4]))
+    local text=bar:CreateFontString(nil,"OVERLAY"); D.Font(text,fs); text:SetPoint("RIGHT",-4,0)
+    local title=bar:CreateFontString(nil,"OVERLAY"); D.Font(title,fs); title:SetPoint("LEFT",4,0); title:SetText(C_Spell.GetSpellName(s[2][1]) or s[1])
+    local count=bar:CreateFontString(nil,"OVERLAY"); D.Font(count,fs); count:SetPoint("RIGHT",text,"LEFT",-8,0)
     if s.members then button:SetSpellName(title) end
     button:SetIcon(art); button:SetDurationBar(bar,{direction=Enum.StatusBarTimerDirection.RemainingTime}); button:SetDurationText(text); button:SetApplicationCount(count)
    end})
    c:SetEnabled(true); containers[#containers+1]=c
-   y=y+22
+   y=y+bh+spacing
   end
  end
- host:SetHeight(20+y); host:Hide()
- return {host=host,name=name,containers=containers,height=20+y}
+ host:SetHeight(header+y); host:Hide()
+ return {host=host,name=name,containers=containers,height=header+y}
 end
 local function refresh()
  if not DoTTrackerDB then return end
  local seen={}
- local per,h,_,_,_,secondary=D.Layout()
+ local per,h,_,_,_,secondary,width=D.Layout()
  for _,u in ipairs(order) do
   local s=slots[u]
   local show=exists(u) and engaged(u) and #seen<DoTTrackerDB.maxUnits
@@ -137,7 +146,7 @@ local function refresh()
   if s then
    if show then
     seen[#seen+1]=u
-    D.Place(s.host,#seen,root,h,secondary)
+    D.Place(s.host,#seen,root,h,secondary,width)
     s.name:SetText(UnitName(u)); s.host:Show();
     if not s.visible then for _,c in ipairs(s.containers) do if c.UpdateAllAuras then c:UpdateAllAuras() end end end
     s.visible=true
@@ -160,6 +169,7 @@ event:SetScript("OnEvent",function(self,e,arg)
   for _,s in ipairs(D.spells) do if db.spells[s[1]]==nil then db.spells[s[1]]=s[5] end end
   if db.maxUnits~=4 and db.maxUnits~=8 and db.maxUnits~=12 and db.maxUnits~=16 then db.maxUnits=8 end
   liveRows=#D.GetRows()
+  liveAppearance={D.Appearance()}
   D.ApplyLayout(); D.ApplyPosition()
   self:UnregisterEvent(e)
   if select(2,UnitClass("player"))~="WARLOCK" then return end
@@ -178,7 +188,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.2.5-alpha")
+ print("DoTTracker 0.2.6-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug auras" then
@@ -196,4 +206,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.2.5-alpha loaded; /dottracker")
+print("DoTTracker 0.2.6-alpha loaded; /dottracker")
