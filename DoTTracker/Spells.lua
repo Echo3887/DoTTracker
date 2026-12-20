@@ -14,14 +14,18 @@ D.spells = {
 {"exhaustion",{18223},136162,{.63,.5,.28},false},
 }
 
-local curses={elements=true,recklessness=true,weakness=true,tongues=true,exhaustion=true}
+local groups={elements="curse",recklessness="curse",weakness="curse",tongues="curse",exhaustion="curse",agony="bane",doom="bane",havoc="bane"}
+local colors={curse={.36,.57,.77},bane={.66,.28,.32}}
 function D.GetRows()
- local rows,group={},nil
+ local rows,merged={},{}
  for _,s in ipairs(D.spells) do
   if DoTTrackerDB.spells[s[1]] then
-   if curses[s[1]] then
+   local key=groups[s[1]]
+   if key then
+    local group=merged[key]
     if not group then
-     group={"curse",{},s[3],{.36,.57,.77},true,members={}}
+     group={key,{},s[3],colors[key],true,members={}}
+     merged[key]=group
      rows[#rows+1]=group
     end
     group.members[#group.members+1]=s
