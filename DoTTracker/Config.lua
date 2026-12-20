@@ -70,8 +70,9 @@ local function register()
     if preview:IsShown() then updatePreview() end
     if e.NotifyElementResized then e.NotifyElementResized("DoTTracker_Main") end
    end},{type="toggle",text=L("Vorschau anzeigen","Show preview"),getValue=function() return preview:IsShown() end,setValue=function(v) D.TogglePreview(v) end}); y=y-h
-  _,h=W:SectionHeader(parent,L("DARSTELLUNG – /reload erforderlich","APPEARANCE – /reload required"),y); y=y-h
+  _,h=W:SectionHeader(parent,L("DARSTELLUNG","APPEARANCE"),y); y=y-h
   local function changed()
+   D.RequestSettings()
    if preview:IsShown() then updatePreview() end
    if e.NotifyElementResized then e.NotifyElementResized("DoTTracker_Main") end
   end
@@ -146,15 +147,17 @@ local function register()
   for i=1,#D.defaultOrder,2 do
    _,h=W:DualRow(parent,y,warningSlider(D.defaultOrder[i]),warningSlider(D.defaultOrder[i+1])); y=y-h
   end
-  _,h=W:SectionHeader(parent,L("ZAUBER – /reload erforderlich","SPELLS – /reload required"),y); y=y-h
+  _,h=W:SectionHeader(parent,L("ZAUBER","SPELLS"),y); y=y-h
   local function spellCfg(s)
    if not s then return e.BlankRowCfg() end
    local key=s[1]
-   return {type="toggle",text=(C_Spell.GetSpellName(s[2][1]) or key)..(D.IsLearned(s) and "" or L(" (nicht erlernt)"," (not learned)")),getValue=function() return DoTTrackerDB.spells[key] end,setValue=function(v) DoTTrackerDB.spells[key]=v; if preview:IsShown() then updatePreview() end end}
+   return {type="toggle",text=(C_Spell.GetSpellName(s[2][1]) or key)..(D.IsLearned(s) and "" or L(" (nicht erlernt)"," (not learned)")),getValue=function() return DoTTrackerDB.spells[key] end,setValue=function(v) DoTTrackerDB.spells[key]=v; changed() end}
   end
   for i=1,#D.spells,2 do
    _,h=W:DualRow(parent,y,spellCfg(D.spells[i]),spellCfg(D.spells[i+1])); y=y-h
   end
+  _,h=W:SectionHeader(parent,L("ZUSATZANZEIGEN","EXTRA DISPLAYS"),y); y=y-h
+  _,h=W:DualRow(parent,y,toggleStyle("nightfall",L("Einbruch der Nacht","Nightfall"),false),toggleStyle("gcd",L("Globale Abklingzeit","Global cooldown"),false)); y=y-h
   return math.abs(y)
  end,onModuleLeave=function() D.TogglePreview(false) end}}})
  if ok and e.MakeUnlockElement and e.RegisterUnlockElements then
