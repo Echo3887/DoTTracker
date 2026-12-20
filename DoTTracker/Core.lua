@@ -65,11 +65,24 @@ function D.ApplyLayout(preview)
  if InCombatLockdown() then return end
  local _,_,w,height,scale=D.Layout(preview)
  root:SetSize(w,height); root:SetScale(scale)
+ if DoTTrackerDB.position and DoTTrackerDB.position.point=="BOTTOMLEFT" and DoTTrackerDB.position.relPoint=="BOTTOMLEFT" then D.ApplyPosition() end
+end
+function D.SaveAnchor()
+ local x,y=root:GetLeft(),root:GetBottom()
+ if not x or not y then return end
+ local ratio=root:GetEffectiveScale()/UIParent:GetEffectiveScale()
+ DoTTrackerDB.position={point="BOTTOMLEFT",relPoint="BOTTOMLEFT",x=x*ratio,y=y*ratio}
 end
 function D.ApplyPosition()
  if InCombatLockdown() then return end
- local p=DoTTrackerDB.position or {point="BOTTOMLEFT",relPoint="CENTER",x=100,y=-250}
- root:ClearAllPoints(); root:SetPoint(p.point,UIParent,p.relPoint,p.x,p.y)
+ local p=DoTTrackerDB.position
+ if p and (p.point~="BOTTOMLEFT" or p.relPoint~="BOTTOMLEFT") then
+  root:ClearAllPoints(); root:SetPoint(p.point,UIParent,p.relPoint,p.x,p.y)
+  D.SaveAnchor(); p=DoTTrackerDB.position
+ end
+ p=p or {point="BOTTOMLEFT",relPoint="BOTTOMLEFT",x=UIParent:GetWidth()/2+100,y=math.max(20,UIParent:GetHeight()/2-250)}
+ local ratio=root:GetEffectiveScale()/UIParent:GetEffectiveScale()
+ root:ClearAllPoints(); root:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",p.x/ratio,p.y/ratio)
 end
 function D.Font(fs,size)
  local e=EllesmereUI
@@ -188,7 +201,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.2.6-alpha")
+ print("DoTTracker 0.2.7-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug auras" then
@@ -206,4 +219,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.2.6-alpha loaded; /dottracker")
+print("DoTTracker 0.2.7-alpha loaded; /dottracker")
