@@ -256,7 +256,7 @@ local durations={[172]=12,[6222]=15,[6223]=18,[7648]=18,[11671]=18,[11672]=18,[2
  [980]=24,[1014]=24,[6217]=24,[11711]=24,[11712]=24,[11713]=24,
  [18265]=30,[18879]=30,[18880]=30,[18881]=30,
  [348]=15,[707]=15,[1094]=15,[2941]=15,[11665]=15,[11667]=15,[11668]=15,[25309]=15,
- [603]=60}
+ [603]=60,[1311680]=300}
 local spellKeys={}
 local timerGroups={agony="bane",doom="bane",havoc="bane",elements="curse",recklessness="curse",weakness="curse",tongues="curse",exhaustion="curse"}
 for _,spell in ipairs(D.spells) do
@@ -279,7 +279,7 @@ local function castEvent(e,unit,a,b,c)
     if not public(n) or (n==name and guid(u)~=g) then return end
    end
   end
-  casts[cast]={guid=g,id=id,at=GetTime()}
+  casts[cast]={guid=g,id=id,name=targetName,at=GetTime()}
   return
  end
  local cast,id=a,b
@@ -288,9 +288,94 @@ local function castEvent(e,unit,a,b,c)
  if e~="UNIT_SPELLCAST_SUCCEEDED" or not rec or not public(id) or id~=rec.id or GetTime()-rec.at>30 then return end
  local key=spellKeys[id]
  local entry=registry[rec.guid] or {}; registry[rec.guid]=entry
+ entry.name=rec.name
  entry.timers=entry.timers or {}
  local group=timerGroups[key] or key
  entry.timers[group]={id=id,key=key,started=GetTime(),duration=durations[id]}
+end
+local fallback={}
+local function buildFallback()
+ local width,bh,spacing,gap,fs,texture=unpack(liveAppearance)
+ local header=math.max(bh,fs+5)
+ for i=1,16 do
+  local slot=fallback[i]
+  if not slot then
+   local host=CreateFrame("Frame",nil,root,"DisableUntrustedLayoutScriptsTemplate")
+   slot={host=host,name=host:CreateFontString(nil,"OVERLAY"),rows={}}
+   fallback[i]=slot
+  end
+  slot.host:Hide(); slot.host:SetSize(width,header+#liveEffects*(bh+spacing))
+  D.Font(slot.name,fs,"nameColor"); slot.name:SetPoint("TOPLEFT")
+  for _,row in pairs(slot.rows) do row:Hide() end
+  for j,effect in ipairs(liveEffects) do
+   local key=effect[1]
+   local row=slot.rows[key]
+   if not row then
+    row=CreateFrame("Frame",nil,slot.host,"DisableUntrustedLayoutScriptsTemplate")
+    row.icon=row:CreateTexture(nil,"ARTWORK")
+    row.bar=CreateFrame("StatusBar",nil,row,"DisableUntrustedLayoutScriptsTemplate")
+    row.label=row.bar:CreateFontString(nil,"OVERLAY")
+    row.time=row.bar:CreateFontString(nil,"OVERLAY")
+    slot.rows[key]=row
+   end
+   row:ClearAllPoints(); row:SetPoint("TOPLEFT",slot.host,"TOPLEFT",0,-header-(j-1)*(bh+spacing)); row:SetSize(width,bh)
+   D.Decorate(row,true)
+   row.icon:SetSize(bh,bh); row.icon:SetPoint("LEFT")
+   row.bar:ClearAllPoints(); row.bar:SetPoint("TOPLEFT",bh,0); row.bar:SetPoint("BOTTOMRIGHT"); row.bar:SetStatusBarTexture(D.Texture(texture))
+   D.Font(row.label,fs); row.label:SetPoint("LEFT",4,0)
+   D.Font(row.time,fs); row.time:SetPoint("RIGHT",-4,0); row.time:SetTextColor(1,.62,.21)
+  end
+ end
+end
+local nativeCount=0
+local function updateFallback()
+ if not DoTTrackerDB or not liveEffects then return end
+ local now=GetTime()
+ local candidates={}
+ for g,entry in pairs(registry) do
+  local active=false
+  for key,t in pairs(entry.timers or {}) do
+   if t.duration and now>=t.started+t.duration then entry.timers[key]=nil end
+  end
+  for _,effect in ipairs(liveEffects) do
+   local t=entry.timers and entry.timers[effect[1]]
+   if t and t.duration then active=true end
+  end
+  if not entry.unit and active then candidates[#candidates+1]={g=g,entry=entry} end
+  if not entry.unit and entry.timers and not next(entry.timers) then registry[g]=nil end
+ end
+ table.sort(candidates,function(a,b) return a.g<b.g end)
+ local _,h,_,_,_,secondary,width=D.Layout()
+ local count=math.min(#candidates,math.max(0,DoTTrackerDB.maxUnits-nativeCount))
+ for i,slot in ipairs(fallback) do
+  local c=i<=count and candidates[i]
+  if not c then slot.host:Hide()
+  else
+   local index=nativeCount+i
+   if slot.index~=index or slot.h~=h or slot.secondary~=secondary or slot.width~=width then
+    D.Place(slot.host,index,root,h,secondary,width)
+    slot.index=index; slot.h=h; slot.secondary=secondary; slot.width=width
+   end
+   slot.name:SetText((c.entry.name or c.g).." ~")
+   for _,effect in ipairs(liveEffects) do
+    local row=slot.rows[effect[1]]
+    local t=c.entry.timers[effect[1]]
+    local member=effect
+    if t and effect.members then
+     for _,m in ipairs(effect.members) do if m[1]==t.key then member=m; break end end
+    end
+    local left=t and t.duration and math.max(0,t.started+t.duration-now)
+    row.icon:SetTexture(member[3]); row.icon:SetDesaturated(not left and D.Style("missingDesaturate",true) or false)
+    row.icon:SetAlpha(left and 1 or D.Style("missingIconAlpha",1))
+    row.label:SetText(C_Spell.GetSpellName(t and t.id or member[2][1]) or member[1])
+    row.bar:SetStatusBarColor(unpack(D.MemberColor(member,effect)))
+    row.bar:SetMinMaxValues(0,left and t.duration or 1); row.bar:SetValue(left or 0)
+    row.time:SetText(left and (left>=60 and string.format("~%d:%02d",math.floor(left/60),math.floor(left%60)) or string.format("~%.1fs",left)) or (D.Style("missingMarker",true) and "—" or ""))
+    row:Show()
+   end
+   slot.host:Show()
+  end
+ end
 end
 local function refresh()
  if not DoTTrackerDB then return end
@@ -310,6 +395,7 @@ local function refresh()
    else
     candidates[#candidates+1]={unit=u,guid=g}
     if g and engaged(u) then registry[g]=registry[g] or {} end
+    if g and registry[g] then registry[g].unit=u end
    end
   end
  end
@@ -352,6 +438,8 @@ local function refresh()
   end
   slot.guid=g; slot.visible=true
  end
+ nativeCount=#seen
+ updateFallback()
  wipe(dirty)
  if started then local elapsed=debugprofilestop()-started; perf.ms=perf.ms+elapsed; perf.peak=math.max(perf.peak,elapsed) end
 end
@@ -367,6 +455,7 @@ local function applySettings()
    if ok then slots[u]=result else print("DTT settings error:",result); pending=true; break end
   end
  end
+ buildFallback()
  D.ApplyLayout(); refresh()
 end
 function D.RequestSettings()
@@ -380,7 +469,7 @@ local function queue()
  queued=true; C_Timer.After(0,function() queued=false; refresh() end)
 end
 event:SetScript("OnEvent",function(self,e,arg,...)
- if e=="UNIT_SPELLCAST_SENT" or e=="UNIT_SPELLCAST_SUCCEEDED" or e=="UNIT_SPELLCAST_FAILED" or e=="UNIT_SPELLCAST_INTERRUPTED" then castEvent(e,arg,...); return end
+ if e=="UNIT_SPELLCAST_SENT" or e=="UNIT_SPELLCAST_SUCCEEDED" or e=="UNIT_SPELLCAST_FAILED" or e=="UNIT_SPELLCAST_INTERRUPTED" then castEvent(e,arg,...); queue(); return end
  if measure then perf.events=perf.events+1 end
  if e=="UNIT_AURA" or e=="UNIT_THREAT_LIST_UPDATE" or e=="UNIT_FACTION" or e=="UNIT_FLAGS" then
   if not public(arg) or not tracked[arg] or not enabled(arg) then if measure then perf.ignored=perf.ignored+1 end; return end
@@ -398,6 +487,8 @@ event:SetScript("OnEvent",function(self,e,arg,...)
   self:UnregisterEvent(e)
   if select(2,UnitClass("player"))~="WARLOCK" then return end
   for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","INSTANCE_ENCOUNTER_ENGAGE_UNIT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UNIT_AURA","UNIT_THREAT_LIST_UPDATE","UNIT_FACTION","UNIT_FLAGS","SPELLS_CHANGED","UNIT_TARGET","UPDATE_MOUSEOVER_UNIT","GROUP_ROSTER_UPDATE","UNIT_PET","UNIT_SPELLCAST_SENT","UNIT_SPELLCAST_SUCCEEDED","UNIT_SPELLCAST_FAILED","UNIT_SPELLCAST_INTERRUPTED"}) do self:RegisterEvent(ev) end
+  buildFallback()
+  C_Timer.NewTicker(.2,function() if next(registry) then updateFallback() end end)
   -- Preallocate outside combat; never create restricted containers in combat.
   for _,u in ipairs(order) do
    if enabled(u) then
@@ -432,7 +523,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.3.1-alpha")
+ print("DoTTracker 0.3.2-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug performance" then
@@ -466,4 +557,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.3.1-alpha loaded; /dottracker")
+print("DoTTracker 0.3.2-alpha loaded; /dottracker")
