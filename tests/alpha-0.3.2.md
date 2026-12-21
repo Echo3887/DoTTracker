@@ -1,6 +1,6 @@
 # v0.3.2-alpha – in-game tests
 
-8 passed, 0 failed, 4 pending. User-reported results, nameplates-disabled test workflow.
+12 passed, 0 failed, 0 pending. User-reported results, nameplates-disabled test workflow.
 
 | Test | Result |
 |---|---|
@@ -9,12 +9,12 @@
 | Enemy remains visible after complete target loss | PASS |
 | Estimated timers orange and marked ~ | PASS |
 | Curse of Elements five-minute duration | PASS |
-| Multiple stored enemies displayed separately | PENDING |
+| Multiple stored enemies displayed separately | PASS |
 | Reacquisition restores native display | PASS |
-| Refresh updates internal timer | PENDING |
+| Refresh updates internal timer | PASS |
 | Expired timers removed | PASS |
-| No duplicate enemies | PENDING |
-| All enemies disappear after combat | PENDING |
+| No duplicate enemies | PASS |
+| All enemies disappear after combat | PASS |
 | Layout and colors preserved | PASS |
 
-No additional notes supplied. Native resynchronization of stored estimates remains future work; switching to native display does not establish that the internal estimate is corrected.
+User observation: dead enemies without an accessible unit token remain displayed until death is recognized through mouseover or target, estimated timers expire, or combat ends. This is a known limitation, not a failed test. Native resynchronization of stored estimates remains future work; switching to native display does not establish that the internal estimate is corrected.
