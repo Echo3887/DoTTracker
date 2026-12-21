@@ -250,12 +250,55 @@ local function guid(u)
  local ok,g=pcall(UnitGUID,u)
  if ok and public(g) and type(g)=="string" then return g end
 end
+local casts={}
+-- Provisional rank-specific durations; unknown Forever ranks are recorded without a timer.
+local durations={[172]=12,[6222]=15,[6223]=18,[7648]=18,[11671]=18,[11672]=18,[25311]=18,
+ [980]=24,[1014]=24,[6217]=24,[11711]=24,[11712]=24,[11713]=24,
+ [18265]=30,[18879]=30,[18880]=30,[18881]=30,
+ [348]=15,[707]=15,[1094]=15,[2941]=15,[11665]=15,[11667]=15,[11668]=15,[25309]=15,
+ [603]=60}
+local spellKeys={}
+local timerGroups={agony="bane",doom="bane",havoc="bane",elements="curse",recklessness="curse",weakness="curse",tongues="curse",exhaustion="curse"}
+for _,spell in ipairs(D.spells) do
+ for _,id in ipairs(spell[2]) do spellKeys[id]=spell[1] end
+end
+local function castEvent(e,unit,a,b,c)
+ if not public(unit) or unit~="player" then return end
+ if e=="UNIT_SPELLCAST_SENT" then
+  local name,cast,id=a,b,c
+  if not public(cast) or type(cast)~="string" or not public(id) or not spellKeys[id] then return end
+  if not public(name) or type(name)~="string" or not exists("target") then return end
+  local targetName=UnitName("target")
+  if not public(targetName) or name~=targetName then return end
+  local g=guid("target")
+  if not g then return end
+  -- Reject ambiguous same-name mouseover/focus targets.
+  for _,u in ipairs({"mouseover","focus"}) do
+   if exists(u) then
+    local n=UnitName(u)
+    if not public(n) or (n==name and guid(u)~=g) then return end
+   end
+  end
+  casts[cast]={guid=g,id=id,at=GetTime()}
+  return
+ end
+ local cast,id=a,b
+ if not public(cast) or type(cast)~="string" then return end
+ local rec=casts[cast]; casts[cast]=nil
+ if e~="UNIT_SPELLCAST_SUCCEEDED" or not rec or not public(id) or id~=rec.id or GetTime()-rec.at>30 then return end
+ local key=spellKeys[id]
+ local entry=registry[rec.guid] or {}; registry[rec.guid]=entry
+ entry.timers=entry.timers or {}
+ local group=timerGroups[key] or key
+ entry.timers[group]={id=id,key=key,started=GetTime(),duration=durations[id]}
+end
 local function refresh()
  if not DoTTrackerDB then return end
  local started=measure and debugprofilestop()
  if measure then perf.refreshes=perf.refreshes+1 end
  local combat=UnitAffectingCombat("player")
  if public(combat) and not combat then wipe(registry) end
+ for cast,rec in pairs(casts) do if GetTime()-rec.at>30 then casts[cast]=nil end end
  for _,entry in pairs(registry) do entry.unit=nil end
  local candidates,selected,seen,ids={},{},{},{}
  for _,u in ipairs(order) do
@@ -336,7 +379,8 @@ local function queue()
  if queued then return end
  queued=true; C_Timer.After(0,function() queued=false; refresh() end)
 end
-event:SetScript("OnEvent",function(self,e,arg)
+event:SetScript("OnEvent",function(self,e,arg,...)
+ if e=="UNIT_SPELLCAST_SENT" or e=="UNIT_SPELLCAST_SUCCEEDED" or e=="UNIT_SPELLCAST_FAILED" or e=="UNIT_SPELLCAST_INTERRUPTED" then castEvent(e,arg,...); return end
  if measure then perf.events=perf.events+1 end
  if e=="UNIT_AURA" or e=="UNIT_THREAT_LIST_UPDATE" or e=="UNIT_FACTION" or e=="UNIT_FLAGS" then
   if not public(arg) or not tracked[arg] or not enabled(arg) then if measure then perf.ignored=perf.ignored+1 end; return end
@@ -353,7 +397,7 @@ event:SetScript("OnEvent",function(self,e,arg)
   D.ApplyLayout(); D.ApplyPosition()
   self:UnregisterEvent(e)
   if select(2,UnitClass("player"))~="WARLOCK" then return end
-  for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","INSTANCE_ENCOUNTER_ENGAGE_UNIT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UNIT_AURA","UNIT_THREAT_LIST_UPDATE","UNIT_FACTION","UNIT_FLAGS","SPELLS_CHANGED","UNIT_TARGET","UPDATE_MOUSEOVER_UNIT","GROUP_ROSTER_UPDATE","UNIT_PET"}) do self:RegisterEvent(ev) end
+  for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","INSTANCE_ENCOUNTER_ENGAGE_UNIT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UNIT_AURA","UNIT_THREAT_LIST_UPDATE","UNIT_FACTION","UNIT_FLAGS","SPELLS_CHANGED","UNIT_TARGET","UPDATE_MOUSEOVER_UNIT","GROUP_ROSTER_UPDATE","UNIT_PET","UNIT_SPELLCAST_SENT","UNIT_SPELLCAST_SUCCEEDED","UNIT_SPELLCAST_FAILED","UNIT_SPELLCAST_INTERRUPTED"}) do self:RegisterEvent(ev) end
   -- Preallocate outside combat; never create restricted containers in combat.
   for _,u in ipairs(order) do
    if enabled(u) then
@@ -378,7 +422,7 @@ event:SetScript("OnEvent",function(self,e,arg)
   for u in pairs(extra) do dirty[u]=true end
   D.RequestSettings()
  end
- if e=="PLAYER_ENTERING_WORLD" then wipe(registry) end
+ if e=="PLAYER_ENTERING_WORLD" or e=="PLAYER_REGEN_ENABLED" then wipe(registry); wipe(casts) end
  if e=="SPELLS_CHANGED" then D.RequestSettings() end
  if e=="PLAYER_REGEN_ENABLED" and pending then D.RequestSettings() end
  if e=="PLAYER_REGEN_ENABLED" or e=="PLAYER_ENTERING_WORLD" then D.ApplyLayout() end
@@ -388,7 +432,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.3.0-alpha")
+ print("DoTTracker 0.3.1-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug performance" then
@@ -406,6 +450,13 @@ SlashCmdList["DOTTRACKER"]=function(msg)
    if not a then break end
    local id=a.spellId; print("DTT aura",i,public(id) and tostring(id) or "SECRET")
   end
+ elseif msg=="debug timers" then
+  for g,entry in pairs(registry) do
+   for group,t in pairs(entry.timers or {}) do
+    local left=t.duration and math.max(0,t.started+t.duration-GetTime())
+    print("DTT timer",g,group,t.id,left and string.format("~%.1fs / %ds",left,t.duration) or "duration unknown")
+   end
+  end
  elseif msg=="debug registry" then
   for g,entry in pairs(registry) do print("DTT registry",g,entry.unit or "unreachable") end
  elseif msg=="debug units" then for _,u in ipairs(order) do local v=UnitExists(u); print(u,public(v) and tostring(v) or "SECRET") end
@@ -415,4 +466,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.3.0-alpha loaded; /dottracker")
+print("DoTTracker 0.3.1-alpha loaded; /dottracker")
