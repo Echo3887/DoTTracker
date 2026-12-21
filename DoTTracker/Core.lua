@@ -244,34 +244,70 @@ local function build(u,old)
  return {host=host,name=name,containers=containers,height=header+y,pool=pool,rows=rows}
 end
 local dirty={}
+local registry={}
+local function guid(u)
+ if C_Secrets.ShouldUnitIdentityBeSecret(u) then return nil end
+ local ok,g=pcall(UnitGUID,u)
+ if ok and public(g) and type(g)=="string" then return g end
+end
 local function refresh()
  if not DoTTrackerDB then return end
  local started=measure and debugprofilestop()
  if measure then perf.refreshes=perf.refreshes+1 end
- local seen={}
- local per,h,_,_,_,secondary,width=D.Layout()
+ local combat=UnitAffectingCombat("player")
+ if public(combat) and not combat then wipe(registry) end
+ for _,entry in pairs(registry) do entry.unit=nil end
+ local candidates,selected,seen,ids={},{},{},{}
  for _,u in ipairs(order) do
-  local s=slots[u]
-  local show=enabled(u) and #seen<DoTTrackerDB.maxUnits and exists(u) and engaged(u)
-  if show then for _,a in ipairs(seen) do if (extra[u] and not distinct(a,u)) or (not extra[u] and same(a,u)) then show=false; break end end end
-  if show and not s and not InCombatLockdown() then
-   local ok,result=pcall(build,u)
-   if ok then s=result; slots[u]=s else note("build "..u.." failed"); print("DTT build error:",result); return end
+  if enabled(u) and exists(u) then
+   local g=guid(u)
+   local dead=UnitIsDeadOrGhost(u)
+   if public(dead) and dead then
+    if g then registry[g]=nil end
+   else
+    candidates[#candidates+1]={unit=u,guid=g}
+    if g and engaged(u) then registry[g]=registry[g] or {} end
+   end
   end
-  if s then
-   if show then
-    seen[#seen+1]=u
-    if s.index~=#seen or s.layoutH~=h or s.layoutScale~=secondary or s.layoutWidth~=width then
-     D.Place(s.host,#seen,root,h,secondary,width)
-     s.index=#seen; s.layoutH=h; s.layoutScale=secondary; s.layoutWidth=width
-     if measure then perf.anchors=perf.anchors+1 end
-    end
-    s.name:SetText(UnitName(u)); if not s.visible then s.host:Show() end
-    if not s.visible or dirty[u] then for _,c in ipairs(s.containers) do if c.UpdateAllAuras then c:UpdateAllAuras() end end end
-    s.visible=true
-
-   elseif s.visible then s.host:Hide(); s.visible=false end
+ end
+ local per,h,_,_,_,secondary,width=D.Layout()
+ for _,candidate in ipairs(candidates) do
+  local u,g=candidate.unit,candidate.guid
+  local entry=g and registry[g]
+  local fighting=UnitAffectingCombat(u)
+  local show=(entry and (engaged(u) or (public(combat) and combat and public(fighting) and fighting))) or (not g and engaged(u))
+  if show and entry and not entry.unit then entry.unit=u end
+  if show and #seen<DoTTrackerDB.maxUnits and not (g and ids[g]) then
+   for _,other in ipairs(seen) do
+    if not (g and other.guid) and not distinct(other.unit,u) then show=false; break end
+   end
+   if show and slots[u] then
+    seen[#seen+1]=candidate; selected[u]=candidate
+    if g then ids[g]=true end
+   end
   end
+ end
+ -- Hide obsolete or reassigned rows before updating native aura bindings.
+ for u,slot in pairs(slots) do
+  local c=selected[u]
+  if slot.visible and (not c or slot.guid~=c.guid or dirty[u]) then
+   slot.host:Hide(); slot.visible=false
+  end
+ end
+ for i,candidate in ipairs(seen) do
+  local u,g=candidate.unit,candidate.guid
+  local slot=slots[u]
+  if slot.index~=i or slot.layoutH~=h or slot.layoutScale~=secondary or slot.layoutWidth~=width then
+   D.Place(slot.host,i,root,h,secondary,width)
+   slot.index=i; slot.layoutH=h; slot.layoutScale=secondary; slot.layoutWidth=width
+   if measure then perf.anchors=perf.anchors+1 end
+  end
+  slot.name:SetText(UnitName(u))
+  if not slot.visible then
+   for _,c in ipairs(slot.containers) do c:UpdateAllAuras() end
+   slot.host:Show()
+  end
+  slot.guid=g; slot.visible=true
  end
  wipe(dirty)
  if started then local elapsed=debugprofilestop()-started; perf.ms=perf.ms+elapsed; perf.peak=math.max(perf.peak,elapsed) end
@@ -342,6 +378,7 @@ event:SetScript("OnEvent",function(self,e,arg)
   for u in pairs(extra) do dirty[u]=true end
   D.RequestSettings()
  end
+ if e=="PLAYER_ENTERING_WORLD" then wipe(registry) end
  if e=="SPELLS_CHANGED" then D.RequestSettings() end
  if e=="PLAYER_REGEN_ENABLED" and pending then D.RequestSettings() end
  if e=="PLAYER_REGEN_ENABLED" or e=="PLAYER_ENTERING_WORLD" then D.ApplyLayout() end
@@ -351,7 +388,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.2.16-alpha")
+ print("DoTTracker 0.3.0-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug performance" then
@@ -369,6 +406,8 @@ SlashCmdList["DOTTRACKER"]=function(msg)
    if not a then break end
    local id=a.spellId; print("DTT aura",i,public(id) and tostring(id) or "SECRET")
   end
+ elseif msg=="debug registry" then
+  for g,entry in pairs(registry) do print("DTT registry",g,entry.unit or "unreachable") end
  elseif msg=="debug units" then for _,u in ipairs(order) do local v=UnitExists(u); print(u,public(v) and tostring(v) or "SECRET") end
  elseif msg=="preview" and D.TogglePreview then D.TogglePreview()
  elseif msg=="" and D.OpenSettings then D.OpenSettings()
@@ -376,4 +415,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.2.16-alpha loaded; /dottracker")
+print("DoTTracker 0.3.0-alpha loaded; /dottracker")
