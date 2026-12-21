@@ -41,7 +41,7 @@ local function engaged(u)
   local fighting=UnitAffectingCombat(u)
   local threat=UnitThreatSituation("player",u)
   if public(threat) and threat~=nil then return true end
-  if u=="target" or u=="focus" or u:match("^boss%d+$") then
+  if u=="target" or u=="focus" or u=="pettarget" or u:match("^boss%d+$") then
    if public(fighting) and fighting then return true end
   end
  end
@@ -351,7 +351,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.2.15-alpha")
+ print("DoTTracker 0.2.16-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug performance" then
@@ -376,4 +376,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.2.15-alpha loaded; /dottracker")
+print("DoTTracker 0.2.16-alpha loaded; /dottracker")
