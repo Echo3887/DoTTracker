@@ -1,11 +1,11 @@
 # v0.3.0-alpha runtime test
 
-8/12 checks marked OK by user; 4 pending.
+11/12 checks passed (user report).
 
-Passed: load, single target, multidot, pet target, registry retention without token, reacquisition, reachable dead enemy removal, combat-end cleanup.
+Passed: load, single target, multidot, pet target, pet target switching, duplicate prevention, correct DoT assignment, registry retention without token, reacquisition, reachable dead enemy removal, combat-end cleanup.
 
-Pending: pet target switching, duplicate display, incorrect DoT assignment, alternate-token visibility.
+Failed: enemies with alternative UnitTokens remain visible.
 
-User log confirms same public GUID across target -> unreachable -> pettarget -> unreachable -> target -> pettarget, followed by empty registry after combat. Only one GUID in supplied log; multi-enemy identity isolation not independently demonstrated by log.
+First log confirms same public GUID across target -> unreachable -> pettarget -> unreachable -> target -> pettarget, followed by empty registry. Second log confirms two distinct GUIDs retained when both unreachable, then assigned to target/pettarget and swapped, followed by empty registry.
 
-No estimated timers yet. No raid validation.
+Remaining issue: determine which alternate source fails and whether registry resolves it while display hides it. Planned v0.3.1 dynamic aura container assignment. No estimated timers or raid validation yet.
