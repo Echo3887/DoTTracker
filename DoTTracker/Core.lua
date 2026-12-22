@@ -1,6 +1,7 @@
 local _, D = ...
 local event = CreateFrame("Frame")
 local slots, order, log = {}, {"target","focus"}, {}
+local nativePool={}
 local perf={events=0,ignored=0,refreshes=0,anchors=0,auraQueries=0,ms=0,peak=0}
 local tracked={}
 local measure=false
@@ -243,6 +244,17 @@ local function build(u,old)
  host:SetHeight(header+y); host:Hide()
  return {host=host,name=name,containers=containers,height=header+y,pool=pool,rows=rows}
 end
+-- Allocate only outside combat; retain high-water capacity until reload.
+local function preparePool()
+ if InCombatLockdown() then return false end
+ wipe(slots)
+ for i=1,math.max(#nativePool,DoTTrackerDB.maxUnits) do
+  local ok,slot=pcall(build,"target",nativePool[i])
+  if not ok then print("DTT pool error:",slot); return false end
+  nativePool[i]=slot
+ end
+ return true
+end
 local dirty={}
 local registry={}
 local function guid(u)
@@ -411,7 +423,7 @@ local function refresh()
   if not g and u:match("^nameplate%d+$") and public(combat) and combat and public(fighting) and fighting then show=true end
   local reason=show and "eligible" or "not engaged"
   if show and entry and not entry.unit then entry.unit=u end
-  if show and #seen<DoTTrackerDB.maxUnits and not (g and ids[g]) then
+  if show and #seen<math.min(DoTTrackerDB.maxUnits,#nativePool) and not (g and ids[g]) then
    for _,other in ipairs(seen) do
     if not (g and other.guid) then
      if same(other.unit,u) then show=false; reason="confirmed duplicate "..other.unit; break end
@@ -422,7 +434,7 @@ local function refresh()
      end
     end
    end
-   if show and slots[u] then
+   if show then
     seen[#seen+1]=candidate; selected[u]=candidate
     if g then ids[g]=true end
     reason="selected"
@@ -433,13 +445,22 @@ local function refresh()
  -- Hide obsolete or reassigned rows before updating native aura bindings.
  for u,slot in pairs(slots) do
   local c=selected[u]
-  if slot.visible and (not c or slot.guid~=c.guid or dirty[u]) then
+  if not c or slot.guid~=c.guid or dirty[u] then
    slot.host:Hide(); slot.visible=false
   end
+  if not c then slot.unit=nil; slots[u]=nil end
  end
  for i,candidate in ipairs(seen) do
   local u,g=candidate.unit,candidate.guid
   local slot=slots[u]
+  if not slot then
+   for _,free in ipairs(nativePool) do
+    if not free.unit then slot=free; break end
+   end
+   slot.host:Hide()
+   slot.visible=false; slot.unit=u; slots[u]=slot
+   for _,c in ipairs(slot.containers) do c:SetUnit(u) end
+  end
   if slot.index~=i or slot.layoutH~=h or slot.layoutScale~=secondary or slot.layoutWidth~=width then
    D.Place(slot.host,i,root,h,secondary,width)
    slot.index=i; slot.layoutH=h; slot.layoutScale=secondary; slot.layoutWidth=width
@@ -463,12 +484,7 @@ local function applySettings()
  if InCombatLockdown() then pending=true; return end
  pending=false
  liveEffects=D.GetRows(); liveRows=#liveEffects; liveAppearance={D.Appearance()}
- for _,u in ipairs(order) do
-  if slots[u] or enabled(u) then
-   local ok,result=pcall(build,u,slots[u])
-   if ok then slots[u]=result else print("DTT settings error:",result); pending=true; break end
-  end
- end
+ if not preparePool() then pending=true; return end
  buildFallback()
  D.ApplyLayout(); refresh()
 end
@@ -477,7 +493,7 @@ function D.RequestSettings()
  if scheduled or InCombatLockdown() then return end
  scheduled=true; C_Timer.After(.2,function() scheduled=false; if pending then applySettings() end end)
 end
-D.RefreshLayout=function() D.ApplyLayout(); refresh() end
+D.RefreshLayout=function() if #nativePool<DoTTrackerDB.maxUnits then D.RequestSettings() end; D.ApplyLayout(); refresh() end
 local function queue()
  if queued then return end
  queued=true; C_Timer.After(0,function() queued=false; refresh() end)
@@ -504,13 +520,7 @@ event:SetScript("OnEvent",function(self,e,arg,...)
   buildFallback()
   C_Timer.NewTicker(.2,function() if next(registry) then updateFallback() end end)
   -- Preallocate outside combat; never create restricted containers in combat.
-  for _,u in ipairs(order) do
-   if enabled(u) then
-    local ok,s=pcall(build,u)
-    if not ok then print("DTT initialization failed:",s); break end
-    slots[u]=s
-   end
-  end
+  if not preparePool() then pending=true end
  end
  if e=="UNIT_TARGET" then
   if not public(arg) or type(arg)~="string" then return end
@@ -539,17 +549,17 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.3.2.2-alpha")
+ print("DoTTracker 0.3.3-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug all" then
   local n,active,estimated=0,0,0
-  for _,slot in pairs(slots) do
+  for _,slot in ipairs(nativePool) do
    for _ in pairs(slot.pool) do n=n+1 end
-   if slot.visible then active=active+1; print("DTT native",slot.guid or "unknown",slot.index or 0) end
+   if slot.visible then active=active+1; print("DTT native",slot.unit or "unbound",slot.guid or "unknown",slot.index or 0) end
   end
   for i,slot in ipairs(fallback) do if slot.host:IsShown() then estimated=estimated+1; print("DTT fallback",i,slot.index or 0) end end
-  print("DTT maxUnits",DoTTrackerDB.maxUnits,"native",active,"fallback",estimated,"containers",n)
+  print("DTT maxUnits",DoTTrackerDB.maxUnits,"native",active,"fallback",estimated,"containers",n,"pool",#nativePool)
   for g,entry in pairs(registry) do
    print("DTT registry",g,entry.unit or "unreachable")
    for group,t in pairs(entry.timers or {}) do
@@ -562,7 +572,7 @@ SlashCmdList["DOTTRACKER"]=function(msg)
   end
   print(string.format("DTT perf: measuring=%s events=%d ignored=%d refreshes=%d anchors=%d auraQueries=%d total=%.2fms peak=%.2fms",tostring(measure),perf.events,perf.ignored,perf.refreshes,perf.anchors,perf.auraQueries,perf.ms,perf.peak))
  elseif msg=="debug performance" then
-  local n,active=0,0; for _,slot in pairs(slots) do for _ in pairs(slot.pool) do n=n+1 end; if slot.visible then active=active+1 end end
+  local n,active=0,0; for _,slot in ipairs(nativePool) do for _ in pairs(slot.pool) do n=n+1 end; if slot.visible then active=active+1 end end
   print(string.format("DTT perf: events=%d ignored=%d refreshes=%d anchors=%d auraQueries=%d total=%.2fms peak=%.2fms containers=%d visible=%d",perf.events,perf.ignored,perf.refreshes,perf.anchors,perf.auraQueries,perf.ms,perf.peak,n,active))
   measure=true
  elseif msg=="debug performance reset" then
@@ -592,4 +602,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.3.2.2-alpha loaded; /dottracker")
+print("DoTTracker 0.3.3-alpha loaded; /dottracker")
