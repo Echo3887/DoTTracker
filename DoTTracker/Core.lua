@@ -523,9 +523,28 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.3.2-alpha")
+ print("DoTTracker 0.3.2.1-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
+ elseif msg=="debug all" then
+  local n,active,estimated=0,0,0
+  for _,slot in pairs(slots) do
+   for _ in pairs(slot.pool) do n=n+1 end
+   if slot.visible then active=active+1; print("DTT native",slot.guid or "unknown",slot.index or 0) end
+  end
+  for i,slot in ipairs(fallback) do if slot.host:IsShown() then estimated=estimated+1; print("DTT fallback",i,slot.index or 0) end end
+  print("DTT maxUnits",DoTTrackerDB.maxUnits,"native",active,"fallback",estimated,"containers",n)
+  for g,entry in pairs(registry) do
+   print("DTT registry",g,entry.unit or "unreachable")
+   for group,t in pairs(entry.timers or {}) do
+    local left=t.duration and math.max(0,t.started+t.duration-GetTime())
+    print("DTT timer",g,group,t.id,left and string.format("~%.1fs / %ds",left,t.duration) or "duration unknown")
+   end
+  end
+  for _,u in ipairs(order) do
+   if enabled(u) and exists(u) then print("DTT unit",u,guid(u) or "unknown") end
+  end
+  print(string.format("DTT perf: measuring=%s events=%d ignored=%d refreshes=%d anchors=%d auraQueries=%d total=%.2fms peak=%.2fms",tostring(measure),perf.events,perf.ignored,perf.refreshes,perf.anchors,perf.auraQueries,perf.ms,perf.peak))
  elseif msg=="debug performance" then
   local n,active=0,0; for _,slot in pairs(slots) do for _ in pairs(slot.pool) do n=n+1 end; if slot.visible then active=active+1 end end
   print(string.format("DTT perf: events=%d ignored=%d refreshes=%d anchors=%d auraQueries=%d total=%.2fms peak=%.2fms containers=%d visible=%d",perf.events,perf.ignored,perf.refreshes,perf.anchors,perf.auraQueries,perf.ms,perf.peak,n,active))
@@ -553,8 +572,8 @@ SlashCmdList["DOTTRACKER"]=function(msg)
  elseif msg=="debug units" then for _,u in ipairs(order) do local v=UnitExists(u); print(u,public(v) and tostring(v) or "SECRET") end
  elseif msg=="preview" and D.TogglePreview then D.TogglePreview()
  elseif msg=="" and D.OpenSettings then D.OpenSettings()
- else print("DTT: /dtt preview | debug on | debug off | debug units | debug auras | debug performance") end
+ else print("DTT: /dtt preview | debug on | debug off | debug units | debug auras | debug performance | debug all") end
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.3.2-alpha loaded; /dottracker")
+print("DoTTracker 0.3.2.1-alpha loaded; /dottracker")
