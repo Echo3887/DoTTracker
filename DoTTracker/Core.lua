@@ -377,6 +377,7 @@ local function updateFallback()
   end
  end
 end
+local selectionReasons={}
 local function refresh()
  if not DoTTrackerDB then return end
  local started=measure and debugprofilestop()
@@ -385,6 +386,7 @@ local function refresh()
  if public(combat) and not combat then wipe(registry) end
  for cast,rec in pairs(casts) do if GetTime()-rec.at>30 then casts[cast]=nil end end
  for _,entry in pairs(registry) do entry.unit=nil end
+ wipe(selectionReasons)
  local candidates,selected,seen,ids={},{},{},{}
  for _,u in ipairs(order) do
   if enabled(u) and exists(u) then
@@ -405,16 +407,28 @@ local function refresh()
   local entry=g and registry[g]
   local fighting=UnitAffectingCombat(u)
   local show=(entry and (engaged(u) or (public(combat) and combat and public(fighting) and fighting))) or (not g and engaged(u))
+  -- Restricted identities: use public combat state for active hostile nameplates.
+  if not g and u:match("^nameplate%d+$") and public(combat) and combat and public(fighting) and fighting then show=true end
+  local reason=show and "eligible" or "not engaged"
   if show and entry and not entry.unit then entry.unit=u end
   if show and #seen<DoTTrackerDB.maxUnits and not (g and ids[g]) then
    for _,other in ipairs(seen) do
-    if not (g and other.guid) and not distinct(other.unit,u) then show=false; break end
+    if not (g and other.guid) then
+     if same(other.unit,u) then show=false; reason="confirmed duplicate "..other.unit; break end
+     -- Preserve conservative handling of ambiguous aliases, but never
+     -- reject an active nameplate solely because comparison is restricted.
+     if not u:match("^nameplate%d+$") and not distinct(other.unit,u) then
+      show=false; reason="ambiguous alias "..other.unit; break
+     end
+    end
    end
    if show and slots[u] then
     seen[#seen+1]=candidate; selected[u]=candidate
     if g then ids[g]=true end
-   end
-  end
+    reason="selected"
+   elseif show then reason="missing slot" end
+  elseif show then reason=(g and ids[g]) and "duplicate GUID" or "limit reached" end
+  selectionReasons[u]=reason
  end
  -- Hide obsolete or reassigned rows before updating native aura bindings.
  for u,slot in pairs(slots) do
@@ -508,6 +522,8 @@ event:SetScript("OnEvent",function(self,e,arg,...)
   dirty.mouseover=true
  elseif e=="PLAYER_TARGET_CHANGED" then dirty.target=true; dirty.targettarget=true
  elseif e=="PLAYER_FOCUS_CHANGED" then dirty.focus=true; dirty.focustarget=true
+ elseif e=="NAME_PLATE_UNIT_ADDED" or e=="NAME_PLATE_UNIT_REMOVED" then
+  if public(arg) and type(arg)=="string" then dirty[arg]=true end
  elseif e=="UNIT_PET" then dirty.pettarget=true
  elseif e=="GROUP_ROSTER_UPDATE" then
   for u in pairs(extra) do dirty[u]=true end
@@ -523,7 +539,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.3.2.1-alpha")
+ print("DoTTracker 0.3.2.2-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug all" then
@@ -542,7 +558,7 @@ SlashCmdList["DOTTRACKER"]=function(msg)
    end
   end
   for _,u in ipairs(order) do
-   if enabled(u) and exists(u) then print("DTT unit",u,guid(u) or "unknown") end
+   if enabled(u) and exists(u) then print("DTT unit",u,guid(u) or "unknown",selectionReasons[u] or "not evaluated") end
   end
   print(string.format("DTT perf: measuring=%s events=%d ignored=%d refreshes=%d anchors=%d auraQueries=%d total=%.2fms peak=%.2fms",tostring(measure),perf.events,perf.ignored,perf.refreshes,perf.anchors,perf.auraQueries,perf.ms,perf.peak))
  elseif msg=="debug performance" then
@@ -576,4 +592,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.3.2.1-alpha loaded; /dottracker")
+print("DoTTracker 0.3.2.2-alpha loaded; /dottracker")
