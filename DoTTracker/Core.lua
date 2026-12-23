@@ -174,6 +174,7 @@ function D.Texture(name)
  local lsm=LibStub and LibStub("LibSharedMedia-3.0",true)
  return name~="Default" and lsm and lsm:Fetch("statusbar",name,true) or "Interface\\TargetingFrame\\UI-StatusBar"
 end
+local styleReloadRequired=false
 local function build(u,old)
  local width,bh,spacing,gap,fs,texture=unpack(liveAppearance)
  local header=math.max(bh,fs+5)
@@ -229,12 +230,12 @@ local function build(u,old)
    else
     c:SetAuraGroupLayout(member[1],{elementWidth=width,elementHeight=bh,elementSpacing=0,groupSpacing=0,layoutIndex=1})
     local b=entry.button
-    if b then
+    if b and not b:IsForbidden() then
      b:SetSize(width,bh); D.Decorate(b,false); entry.art:SetSize(bh,bh)
      entry.bar:ClearAllPoints(); entry.bar:SetPoint("TOPLEFT",bh,0); entry.bar:SetPoint("BOTTOMRIGHT"); entry.bar:SetStatusBarTexture(D.Texture(texture)); entry.bar:SetStatusBarColor(unpack(memberColor))
      D.Font(entry.text,fs); D.Font(entry.title,fs); D.Font(entry.count,fs)
      b:SetDurationText(entry.text,D.WarningOptions(s[1]))
-    end
+    elseif b then styleReloadRequired=true end
    end
    c:Show(); c:SetEnabled(true); containers[#containers+1]=c
    end
@@ -247,12 +248,18 @@ end
 -- Allocate only outside combat; retain high-water capacity until reload.
 local function preparePool()
  if InCombatLockdown() then return false end
+ for _,slot in ipairs(nativePool) do
+  slot.host:Hide(); slot.visible=false; slot.unit=nil
+  for _,c in ipairs(slot.containers) do c:SetUnit("player") end
+ end
  wipe(slots)
+ styleReloadRequired=false
  for i=1,math.max(#nativePool,DoTTrackerDB.maxUnits) do
-  local ok,slot=pcall(build,"target",nativePool[i])
+  local ok,slot=pcall(build,"player",nativePool[i])
   if not ok then print("DTT pool error:",slot); return false end
   nativePool[i]=slot
  end
+ if styleReloadRequired then print("DTT: Some protected aura styles require /reload.") end
  return true
 end
 local dirty={}
@@ -537,7 +544,6 @@ event:SetScript("OnEvent",function(self,e,arg,...)
  elseif e=="UNIT_PET" then dirty.pettarget=true
  elseif e=="GROUP_ROSTER_UPDATE" then
   for u in pairs(extra) do dirty[u]=true end
-  D.RequestSettings()
  end
  if e=="PLAYER_ENTERING_WORLD" or e=="PLAYER_REGEN_ENABLED" then wipe(registry); wipe(casts) end
  if e=="SPELLS_CHANGED" then D.RequestSettings() end
@@ -549,7 +555,7 @@ SLASH_DOTTRACKER1="/dtt"
 SLASH_DOTTRACKER2="/dottracker"
 SlashCmdList["DOTTRACKER"]=function(msg)
  DoTTrackerDB=DoTTrackerDB or {}
- print("DoTTracker 0.3.3-alpha")
+ print("DoTTracker 0.3.3.1-alpha")
  if msg=="debug on" then DoTTrackerDB.debug=true; note("debug enabled")
  elseif msg=="debug off" then DoTTrackerDB.debug=false
  elseif msg=="debug all" then
@@ -602,4 +608,4 @@ SlashCmdList["DOTTRACKER"]=function(msg)
 end
 
 event:RegisterEvent("ADDON_LOADED")
-print("DoTTracker 0.3.3-alpha loaded; /dottracker")
+print("DoTTracker 0.3.3.1-alpha loaded; /dottracker")
